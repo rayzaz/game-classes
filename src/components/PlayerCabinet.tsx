@@ -4,7 +4,7 @@ import PlayerSpellDevelopment from './player/PlayerSpellDevelopment';
 import ExamRegistrationCard from './player/ExamRegistrationCard';
 import CharacterFamilyTree from './player/CharacterFamilyTree';
 import { SPELL_SCHEMA_VERSION, spellCalculationLabel, spellDurationLabel, spellSpatialLabels, type CanonicalSpell } from '../lib/spellSchema';
-import { effectsV4Text, type CharacterEffectsV4, type StatsV4 } from '../lib/characterEffectsV4';
+import { EFFECT_STATS_V4, effectsV4Text, type CharacterEffectsV4, type StatsV4 } from '../lib/characterEffectsV4';
 import './player/player-character-themes.css';
 import './player/player-character-effects-v4.css';
 
@@ -1555,10 +1555,12 @@ export default function PlayerCabinet({
                     }
                     const oldFields = [previous.character, previous.profile, previous.pchk,
                         previous.battle, previous.battleRadar, previous.classSkills,
-                        previous.specialSkills, previous.spells, previous.inventory];
+                        previous.specialSkills, previous.spells, previous.inventory,
+                        previous.effectsV4, previous.effectiveStatsV4];
                     const newFields = [result.character, result.profile, result.pchk,
                         result.battle, result.battleRadar, result.classSkills,
-                        result.specialSkills, result.spells, result.inventory];
+                        result.specialSkills, result.spells, result.inventory,
+                        result.effectsV4, result.effectiveStatsV4];
                     if (JSON.stringify(oldFields) === JSON.stringify(newFields)) return previous;
                     return {
                         ...previous,
@@ -1571,6 +1573,8 @@ export default function PlayerCabinet({
                         specialSkills: result.specialSkills,
                         spells: result.spells,
                         inventory: result.inventory,
+                        effectsV4: result.effectsV4,
+                        effectiveStatsV4: result.effectiveStatsV4,
                         updatedAt: result.updatedAt || previous.updatedAt,
                     }; // Deliberately preserve money, health, mana, level, XP, upgrade points.
                 });
@@ -1825,6 +1829,11 @@ export default function PlayerCabinet({
     const cabinetLive = liveHpMp?.characterId === characterId ? liveHpMp : null;
     const cabinetHealthStat = cabinetLive?.health ?? data.health;
     const cabinetManaStat = cabinetLive?.mana ?? data.mana;
+
+    // V4 totals are a preview from the authoritative TECH snapshot.
+    // Live current HP/MP remain unchanged until resource accounting supports bonuses.
+    const v4HpBreakdown = data.effectiveStatsV4?.breakdown?.hp;
+    const v4MpBreakdown = data.effectiveStatsV4?.breakdown?.mp;
 
     const cabinetHealth =
         Math.max(
@@ -2315,6 +2324,12 @@ export default function PlayerCabinet({
                         %
                     </small>
 
+                    {v4Stats ? <div className="nero-v41-metric-total" aria-label="Расчётный максимум здоровья с постоянными эффектами">
+                        <span>Итоговый макс. HP с бонусами</span>
+                        <strong>{formatNumber(v4Stats.hp)}</strong>
+                        {v4HpBreakdown ? <small>База {formatNumber(v4HpBreakdown.base)} · {v4HpBreakdown.flat >= 0 ? '+' : ''}{formatNumber(v4HpBreakdown.flat)} · {v4HpBreakdown.percent >= 0 ? '+' : ''}{formatNumber(v4HpBreakdown.percent)}%</small> : null}
+                    </div> : null}
+
                 </article>
 
 
@@ -2367,6 +2382,12 @@ export default function PlayerCabinet({
                         }
                         %
                     </small>
+
+                    {v4Stats ? <div className="nero-v41-metric-total" aria-label="Расчётный максимум маны с постоянными эффектами">
+                        <span>Итоговый макс. MP с бонусами</span>
+                        <strong>{formatNumber(v4Stats.mp)}</strong>
+                        {v4MpBreakdown ? <small>База {formatNumber(v4MpBreakdown.base)} · {v4MpBreakdown.flat >= 0 ? '+' : ''}{formatNumber(v4MpBreakdown.flat)} · {v4MpBreakdown.percent >= 0 ? '+' : ''}{formatNumber(v4MpBreakdown.percent)}%</small> : null}
+                    </div> : null}
 
                 </article>
 
@@ -2443,6 +2464,24 @@ export default function PlayerCabinet({
                 </article>
 
             </section>
+
+
+            {v4Stats ? (
+                <section className="nero-panel nero-v41-total-panel">
+                    <SectionTitle eyebrow="ИТОГОВЫЕ ПОКАЗАТЕЛИ" title="Характеристики с бонусами" meta="Класс + раса + особенности" />
+                    <p className="nero-v4-note">Здесь показана сумма базовых значений и всех постоянных модификаторов. Временные и условные бонусы учитываются отдельно.</p>
+                    <div className="nero-v41-breakdown" aria-label="Расчёт характеристик с эффектами">
+                        {EFFECT_STATS_V4.map(([key, label]) => {
+                            const info = data.effectiveStatsV4?.breakdown?.[key];
+                            return <div className="nero-v41-stat" key={key}>
+                                <span>{label}</span><strong>{formatNumber(v4Stats[key])}</strong>
+                                {info ? <small>База {formatNumber(info.base)} · {info.flat >= 0 ? '+' : ''}{formatNumber(info.flat)} · {info.percent >= 0 ? '+' : ''}{formatNumber(info.percent)}%</small> : null}
+                            </div>;
+                        })}
+                    </div>
+                    <p className="nero-v4-note">Текущие HP/MP и их шкалы остаются фактическими значениями Google. Итоговый максимум HP/MP пока только рассчитан и не увеличивает доступный ресурс в бою.</p>
+                </section>
+            ) : null}
 
 
             {/* =========================
@@ -2725,7 +2764,7 @@ export default function PlayerCabinet({
                     <div className="nero-skill-grid">
                         <article className="nero-skill-card">
                             <div className="nero-skill-top"><span>Раса персонажа</span><span className="nero-status-good">V4</span></div>
-                            <h3>{data.effectsV4.race || 'Не указана'}</h3>
+                            <h3>{data.effectsV4.race || 'Человек'}</h3>
                             <p>Индивидуальные расовые эффекты и ограничения</p>
                         </article>
                         {(v4Sources || []).map((source) => <article className="nero-skill-card" key={source.id}>
@@ -2742,11 +2781,7 @@ export default function PlayerCabinet({
                             </ul> : null}
                         </article>)}
                     </div>
-                    {v4Stats ? <div className="nero-v4-summary">
-                        <strong>Итоговые показатели с постоянными бонусами:</strong>{' '}
-                        HP {v4Stats.hp} · MP {v4Stats.mp} · Сила {v4Stats.strength} · Скорость {v4Stats.speed}
-                        <small>Текущие HP/MP и исходные формулы Google остаются неизменными. Эффекты «в бою» и «по условию» показываются отдельно и не учитываются в постоянных значениях.</small>
-                    </div> : null}
+
                 </section>
             ) : null}
 

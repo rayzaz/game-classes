@@ -9,7 +9,7 @@ const text = (value, max = 4000) => typeof value === 'string' ? value.trim().sli
 export function validateEffectsV4(payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw Error('Неверный формат V4');
   if (!Array.isArray(payload.sources) || payload.sources.length > MAX_SOURCES) throw Error('Слишком много особенностей');
-  const race = text(payload.race, 120);
+  const requestedRace = text(payload.race, 120);
   const seen = new Set();
   const sources = payload.sources.map((item) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) throw Error('Неверная особенность');
@@ -39,7 +39,12 @@ export function validateEffectsV4(payload) {
     });
     return { id, kind, origin, name, description: text(item.description, 4000), enabled: item.enabled === true, archived: item.archived === true, legacyName: text(item.legacyName, 180), effects };
   });
-  if (sources.filter((s) => s.kind === 'race' && !s.archived).length > 1) throw Error('У персонажа может быть только одна активная раса');
+  const activeRaces = sources.filter((s) => s.kind === 'race' && !s.archived);
+  if (activeRaces.length > 1) throw Error('У персонажа может быть только одна активная раса');
+  const inferredRace = requestedRace || activeRaces[0]?.name || '';
+  const race = !inferredRace || inferredRace.toLowerCase() === 'человек' ? 'Человек' : inferredRace;
+  if (race === 'Человек' && activeRaces.length) throw Error('Человек — раса по умолчанию; отдельные расовые модификаторы для неё не создаются');
+  if (race !== 'Человек' && activeRaces.length === 1 && activeRaces[0].name.toLowerCase() !== race.toLowerCase()) throw Error('Название активной расы не совпадает с расой персонажа');
   const normalized = { schemaVersion: 4, race, sources };
   if (JSON.stringify(normalized).length > 30000) throw Error('Данные V4 слишком большие');
   return normalized;

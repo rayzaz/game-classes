@@ -61,8 +61,9 @@ test('old B76 book traits are imported read-only; race comes from AB5', () => {
   const book = {getSheetByName:()=>null};
   const read = V4.read(book,sheet);
   assert.equal(read.race,'Человек');
-  assert.equal(read.sources.length,2);
-  assert.equal(read.sources[1].legacyName,'Дар лунной книги');
+  assert.equal(read.sources.length,1);
+  assert.equal(read.sources[0].legacyName,'Дар лунной книги');
+  assert.equal(read.sources.some((source) => source.kind === 'race'),false);
 });
 test('Google V4 writer is forbidden to touch core sheets and old feature cell', () => {
   assert.doesNotMatch(v4Source,/getRange\(['"](?:B76|E3:E15|AB5)['"]\)\.set(?:Value|Values|Formula)/);
