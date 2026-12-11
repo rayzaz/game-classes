@@ -3,6 +3,7 @@
  * Reads ONLY "Звёзды" and "История звёзд". Never reads/writes Юли tabs.
  * Runs in same project as B1 and existing character-sync.
  */
+const SIRA_STARS_B2_DYNAMIC_ROSTER = true;
 const SIRA_STARS_B2_WORKER_NAME = 'siraStarsB2Worker';
 const SIRA_STARS_B2_STATE_KEY = 'SIRA_STARS_B2_STATUS';
 const SIRA_STARS_B2_LAST_PUBLISHED = 'SIRA_STARS_B2_LAST_PUBLISHED';
@@ -53,7 +54,7 @@ function siraStarsB2Read_() {
   if (!id) throw new Error('STARS B2: B1 Google bank not registered');
   if (typeof siraBankB1Roster_ !== 'function') throw new Error('STARS B2: B1 registry missing');
   const roster = siraBankB1Roster_();
-  if (roster.length !== 34) throw new Error('STARS B2: expected 34 characters, got ' + roster.length);
+  if (!Array.isArray(roster) || roster.length < 10 || roster.length > 300 || new Set(roster.map(x=>x.id)).size !== roster.length) throw new Error('STARS B2: invalid roster');
   const book = SpreadsheetApp.openById(id);
   const sheet = book.getSheetByName('Звёзды');
   if (!sheet || sheet.getLastRow() !== roster.length + 1) throw new Error('STARS B2: wrong row count');
@@ -87,7 +88,7 @@ function siraStarsB2Read_() {
     historyEntries = historyEntries.slice(Math.min(20, historyEntries.length));
   }
   return {schemaVersion:2,currency:'stars',complete:true,observedAt:new Date().toISOString(),
-    accounts:accounts,historyComplete:true,history:historyEntries,
+    accounts:accounts,rosterIds:roster.map(x=>x.id),historyComplete:true,history:historyEntries,
     historyTotal:historySnapshot.total};
 }
 

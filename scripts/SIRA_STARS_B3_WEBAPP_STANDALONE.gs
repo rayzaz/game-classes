@@ -25,6 +25,20 @@ function siraStarsB3AssertHeaders_(sheet, expected) {
     throw new Error('Unexpected B1 column layout');
   }
 }
+/** A standalone project cannot read the central roster. Validate every stored account. */
+function siraStarsB3Accounts_(sheet){
+  const count=sheet.getLastRow()-1;
+  if(count<10||count>300)throw new Error('Bank account count outside safe bounds');
+  const rows=sheet.getRange(2,1,count,6).getValues();
+  const ids=new Set();
+  for(const r of rows){
+    if(typeof r[0]!=='string'||!/^[a-z0-9][a-z0-9_-]{0,99}$/.test(r[0])||ids.has(r[0])||
+       typeof r[1]!=='string'||!r[1].trim()||r[1].length>250||!Number.isSafeInteger(r[2])||r[2]<0||r[2]>1e12||
+       !Number.isSafeInteger(r[5])||r[5]<0)throw new Error('Invalid or duplicate bank account');
+    ids.add(r[0]);
+  }
+  return rows;
+}
 function siraStarsB3Audit() {
   const cfg=siraStarsB3Settings_();
   const book=SpreadsheetApp.openById(cfg.bankId);
@@ -32,13 +46,8 @@ function siraStarsB3Audit() {
   const history=book.getSheetByName('История звёзд');
   siraStarsB3AssertHeaders_(accounts,B3_ACCOUNT_HEADERS);
   siraStarsB3AssertHeaders_(history,B3_HISTORY_HEADERS);
-  if (accounts.getLastRow() !== 35) throw new Error('Expected exactly 34 stars accounts');
-  const rows=accounts.getRange(2,1,34,6).getValues();
-  const ids=rows.map(r=>String(r[0]||'').trim());
-  if(new Set(ids).size!==34 || rows.some(r=> !/^[a-z0-9][a-z0-9_-]{0,99}$/.test(r[0]) ||
-     typeof r[1]!=='string'||!r[1].trim() || !Number.isSafeInteger(r[2])||r[2]<0||
-     !Number.isSafeInteger(r[5])||r[5]<0)) throw new Error('Invalid accounts');
-  const result={ok:true,accounts:34,historyRows:Math.max(0,history.getLastRow()-1),
+  const rows=siraStarsB3Accounts_(accounts);
+  const result={ok:true,accounts:rows.length,historyRows:Math.max(0,history.getLastRow()-1),
     tabsAccessed:['Звёзды','История звёзд'],googleWrites:0,configured:true};
   console.log('=== SIRA STARS B3 AUDIT === '+JSON.stringify(result));
   return result;
@@ -74,8 +83,7 @@ function siraStarsB3Apply_(p,bankId){
   const history=book.getSheetByName('История звёзд');
   siraStarsB3AssertHeaders_(accounts,B3_ACCOUNT_HEADERS);
   siraStarsB3AssertHeaders_(history,B3_HISTORY_HEADERS);
-  if(accounts.getLastRow()!==35) throw new Error('Bank roster changed; operation blocked');
-  const all=accounts.getRange(2,1,34,6).getValues();
+  const all=siraStarsB3Accounts_(accounts);
   const matched=[];
   all.forEach((r,i)=>{if(String(r[0]||'')===p.characterId)matched.push({row:i+2,data:r});});
   if(matched.length!==1) throw new Error('Account missing or duplicated');

@@ -4,7 +4,9 @@
  */
 export const STARS_STORE = 'sira-star-bank-google-v2';
 export const STARS_KEY = 'snapshots/stars-v2';
+// Legacy payload compatibility only; current publishers send explicit rosterIds.
 export const ACCOUNT_COUNT = 34;
+export const MAX_ACCOUNTS = 300;
 export const MAX_HISTORY_ROWS = 300;
 const IDENTIFIER = /^[a-z0-9][a-z0-9_-]{0,99}$/;
 const MAX_BALANCE = 1_000_000_000_000;
@@ -44,7 +46,15 @@ function validateHistoryItem(item, knownAccounts, observed, seen) {
 export function validateStarsSnapshot(payload, now = Date.now()) {
   if (payload?.schemaVersion !== 2 || payload?.complete !== true ||
       payload?.currency !== 'stars' || !Array.isArray(payload?.accounts) ||
-      payload.accounts.length !== ACCOUNT_COUNT) throw new Error('STARS: incomplete snapshot');
+      payload.accounts.length < 10 || payload.accounts.length > MAX_ACCOUNTS) throw new Error('STARS: incomplete snapshot');
+  const rosterIds = payload.rosterIds;
+  if (rosterIds === undefined) {
+    if (payload.accounts.length !== ACCOUNT_COUNT) throw new Error('STARS: legacy roster count mismatch');
+  } else if (!Array.isArray(rosterIds) || rosterIds.length !== payload.accounts.length ||
+      new Set(rosterIds).size !== rosterIds.length ||
+      rosterIds.some(id=>typeof id !== 'string' || !IDENTIFIER.test(id))) {
+    throw new Error('STARS: invalid roster manifest');
+  }
   const observed = parseTime(payload.observedAt);
   if (!Number.isFinite(observed) || observed > now + 120_000 || observed < now - 5 * 60_000) {
     throw new Error('STARS: invalid timestamp');
@@ -61,7 +71,9 @@ export function validateStarsSnapshot(payload, now = Date.now()) {
     }
     accounts[id] = {characterId:id,name:name.trim(),stars:value.stars,version:value.version};
   }
-  if (Object.keys(accounts).length !== ACCOUNT_COUNT) throw new Error('STARS: incomplete accounts');
+  const count = Object.keys(accounts).length;
+  if (count !== payload.accounts.length || (rosterIds && rosterIds.some(id=>!Object.hasOwn(accounts,id))))
+    throw new Error('STARS: incomplete accounts');
 
   // Compatibility with the existing B2 worker: do not falsely advertise an empty history
   // until the updated read-only Google worker has actually published it.
@@ -81,7 +93,7 @@ export function validateStarsSnapshot(payload, now = Date.now()) {
     throw new Error('STARS: incomplete history payload');
   }
   return {schemaVersion:2,currency:'stars',source:'SIRA Google Bank B1',
-    observedAt:payload.observedAt,count:ACCOUNT_COUNT,accounts,
+    observedAt:payload.observedAt,count,accounts,
     historyAvailable, historyTotal, history};
 }
 
@@ -94,6 +106,11 @@ export async function saveStarsSnapshot(store, snapshot, tries = 6) {
     const current = parseTime(existing?.data?.observedAt);
     if (Number.isFinite(current) && incoming <= current) return {status:'superseded'};
     if (existing && !existing.etag) throw new Error('STARS: missing ETag');
+    // Account retirement is a separate, explicit migration. Never lose an account
+    // or regress an already-published version in an ordinary roster expansion.
+    if (existing?.data?.accounts && Object.keys(existing.data.accounts).some(id=>
+      !Object.hasOwn(snapshot.accounts,id) || snapshot.accounts[id].version < existing.data.accounts[id].version))
+      throw new Error('STARS: account removed or version regressed');
     const write = await store.setJSON(STARS_KEY,snapshot,
       existing ? {onlyIfMatch:existing.etag} : {onlyIfNew:true});
     if (write?.modified === true && write.etag) return {status:'applied'};
@@ -111,7 +128,9 @@ export function viewStarsSnapshot(snapshot, session, canManage, now = Date.now()
     ownAccount:null,canManageBank:privileged,historyAvailable:false,history:[],historyHasMore:false
   };
   if (snapshot?.schemaVersion !== 2 || snapshot?.currency !== 'stars' ||
-      snapshot?.count !== ACCOUNT_COUNT || !snapshot?.accounts) return base;
+      !Number.isSafeInteger(snapshot?.count) || snapshot.count < 10 || snapshot.count > MAX_ACCOUNTS ||
+      !snapshot?.accounts || Array.isArray(snapshot.accounts) || typeof snapshot.accounts !== 'object' ||
+      Object.keys(snapshot.accounts).length !== snapshot.count) return base;
   const observed = parseTime(snapshot.observedAt);
   if (!Number.isFinite(observed) || observed > now + 120_000 || now-observed > MAX_AGE_MS) {
     return {...base,stale:true,observedAt:snapshot.observedAt};
