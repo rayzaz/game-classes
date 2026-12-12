@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { AdminCharacterSummary } from './AdminCharacters';
+import SummonProfiles, { visibleSpellEffect } from '../spells/SummonProfiles';
 import AdminSpellRequests from './AdminSpellRequests';
 import SpellEditor, { type EditorSpell } from './AdminSpellEditor';
 import { makeCanonicalSpell, spellSpatialLabels, spellDurationLabel, spellCalculationLabel, type CanonicalSpell } from '../../lib/spellSchema';
@@ -382,7 +383,8 @@ export default function AdminSpells({ characters }: { characters: AdminCharacter
                           <span>{spellDurationLabel(spell)}</span>
                         </div>
 
-                        <p>{spell.effect || 'Описание эффекта не найдено.'}</p>
+                        <p>{(spell.form === 'Призыв' ? visibleSpellEffect(spell) : spell.effect) || 'Описание эффекта не найдено.'}</p>
+                        <SummonProfiles spell={spell}/>
 
                         {!spell.valid ? (
                           <div className="admin-spell-issues">

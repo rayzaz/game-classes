@@ -23,6 +23,7 @@ import {
   type SpellTarget,
 } from '../../lib/spellSchema';
 import { getSpellTypes, spellPowerTypeLabel, type SpellPowerType } from '../questionnaire/questionnaireLogic';
+import SummonProfiles from '../spells/SummonProfiles';
 import SummonedCreaturesEditor from '../spells/SummonedCreaturesEditor';
 import './admin-spells.css';
 
@@ -226,7 +227,7 @@ export default function SpellEditor({
         ) : null}
 
         {draft.form === 'Призыв' ? (
-          <SummonedCreaturesEditor creatures={draft.summonedCreatures} onChange={summonedCreatures => patch({ summonedCreatures })} />
+          <SummonedCreaturesEditor allowArt creatures={draft.summonedCreatures} onChange={summonedCreatures => patch({ summonedCreatures })} />
         ) : null}
 
         <label>
@@ -292,7 +293,7 @@ export default function SpellEditor({
         ) : null}
 
         <label className="wide">
-          <span>Эффект</span>
+          <span>{draft.form === 'Призыв' ? 'Эффект заклинания призыва (отдельно от способностей)' : 'Эффект'}</span>
           <textarea
             rows={5}
             value={draft.effect}
@@ -309,6 +310,8 @@ export default function SpellEditor({
         <span><b>База:</b> {draft.basePower == null ? (spellUsesFixedPower(draft.powerType) ? 'не задана' : 'не требуется') : `${draft.basePower} (d20)`}</span>
         <span><b>Крит:</b> числовой эффект ×2</span>
       </div>
+
+      <SummonProfiles spell={draft}/>
 
       {issues.length ? (
         <div className="admin-spell-editor-issues">

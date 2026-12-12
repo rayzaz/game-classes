@@ -54,6 +54,9 @@ export type SummonedAbility = {
   name: string;
   effect: string;
   manaCost: number | null;
+  kind?: 'active' | 'passive';
+  durationRounds?: number;
+  cooldownRounds?: number;
 };
 
 export type SummonedCreature = {
@@ -61,6 +64,9 @@ export type SummonedCreature = {
   hp: number | null;
   mp: number | null;
   description: string;
+  artId?: string;
+  quantity?: number;
+  resourceMode?: 'individual' | 'shared';
   abilities: SummonedAbility[];
 };
 
@@ -236,6 +242,12 @@ function normalizeCreatureNumber(value: unknown, minimum: number): number | null
   return Math.trunc(parsed);
 }
 
+function optionalWhole(value: unknown, min: number, max: number): number | undefined {
+  if (value === '' || value === null || value === undefined) return undefined;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n >= min && n <= max ? n : undefined;
+}
+
 export function normalizeSummonedCreatures(raw: unknown): SummonedCreature[] {
   if (!Array.isArray(raw)) return [];
   return raw.slice(0, 10).map((item) => {
@@ -246,6 +258,9 @@ export function normalizeSummonedCreatures(raw: unknown): SummonedCreature[] {
       hp: normalizeCreatureNumber(value.hp, 1),
       mp: normalizeCreatureNumber(value.mp, 0),
       description: String(value.description || '').trim().slice(0, 2000),
+      ...(typeof value.artId === 'string' && /^[a-f0-9]{64}$/.test(value.artId) ? { artId: value.artId } : {}),
+      ...(optionalWhole(value.quantity, 1, 99) !== undefined ? { quantity: optionalWhole(value.quantity, 1, 99) } : {}),
+      ...(value.resourceMode === 'individual' || value.resourceMode === 'shared' ? { resourceMode: value.resourceMode } : {}),
       abilities: (Array.isArray(value.abilities) ? value.abilities : [])
         .slice(0, 12).map((rawAbility): SummonedAbility => {
           const ability = rawAbility && typeof rawAbility === 'object' && !Array.isArray(rawAbility)
@@ -254,6 +269,9 @@ export function normalizeSummonedCreatures(raw: unknown): SummonedCreature[] {
             name: String(ability.name || '').trim().slice(0, 150),
             effect: String(ability.effect || '').trim().slice(0, 1200),
             manaCost: normalizeCreatureNumber(ability.manaCost, 0),
+            ...(ability.kind === 'active' || ability.kind === 'passive' ? { kind: ability.kind } : {}),
+            ...(optionalWhole(ability.durationRounds, 1, 99) !== undefined ? { durationRounds: optionalWhole(ability.durationRounds, 1, 99) } : {}),
+            ...(optionalWhole(ability.cooldownRounds, 0, 99) !== undefined ? { cooldownRounds: optionalWhole(ability.cooldownRounds, 0, 99) } : {}),
           };
         }),
     };
@@ -388,8 +406,13 @@ export function validateCanonicalSpell(
     if (creatures.length > 10) {
       issues.push({ field: 'summonedCreatures', message: 'Не более 10 профилей существ на заклинание.' });
     }
+    if (creatures.length && creatures.every(c => c.quantity !== undefined) && creatures.reduce((sum,c) => sum + (c.quantity ?? 0), 0) !== spell.summonCount) {
+      issues.push({ field: 'summonedCreatures', message: 'Сумма количества экземпляров по профилям должна совпадать с общим количеством призывов.' });
+    }
+    if (encodeURIComponent(JSON.stringify(creatures)).length > 40000) issues.push({ field: 'summonedCreatures', message: 'Профили слишком велики для хранения. Сократите описания.' });
     creatures.forEach((creature, i) => {
       const prefix = `Существо ${i + 1}`;
+      if (creature.quantity !== undefined && optionalWhole(creature.quantity, 1, 99) === undefined) issues.push({ field: 'summonedCreatures', message: `${prefix}: количество от 1 до 99.` });
       if (!creature.name.trim()) issues.push({ field: 'summonedCreatures', message: `${prefix}: укажите имя.` });
       if (creature.hp === null || creature.hp < 1) issues.push({ field: 'summonedCreatures', message: `${prefix}: укажите HP больше нуля.` });
       if (creature.mp === null || creature.mp < 0) issues.push({ field: 'summonedCreatures', message: `${prefix}: укажите MP (можно 0).` });

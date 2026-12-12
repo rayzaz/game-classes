@@ -11,6 +11,7 @@ import {
   type CanonicalSpell,
 } from '../../lib/spellSchema';
 
+import SummonProfiles, { visibleSpellEffect } from '../spells/SummonProfiles';
 import SpellEditor, { type EditorSpell } from './AdminSpellEditor';
 import './admin-spell-requests.css';
 
@@ -153,10 +154,11 @@ function SpellPreview({
       </div>
 
       <p>
-        {spell.effect ||
+        {(spell.form === 'Призыв' ? visibleSpellEffect(spell) : spell.effect) ||
           'Эффект не указан.'}
       </p>
 
+      <SummonProfiles spell={spell}/>
       <small>
         {spellCalculationLabel(
           spell

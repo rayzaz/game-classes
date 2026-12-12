@@ -1,4 +1,5 @@
 import React, { useEffect, useState, } from 'react';
+import SummonProfiles, { SummonCollection, visibleSpellEffect } from './spells/SummonProfiles';
 import PlayerEvents from './player/PlayerEvents';
 import PlayerSpellDevelopment from './player/PlayerSpellDevelopment';
 import ExamRegistrationCard from './player/ExamRegistrationCard';
@@ -1001,6 +1002,7 @@ export default function PlayerCabinet({
         ['grimoire', 'Гримуар'], ['inventory', 'Инвентарь'], ['finance', 'Финансы'],
     ] as const;
     const [cabinetTab, setCabinetTab] = useState<typeof cabinetTabs[number][0]>('overview');
+    const [grimoireTab, setGrimoireTab] = useState<'spells' | 'summons'>('spells');
     useEffect(() => { setCabinetTab('overview'); }, [characterId]);
     const [liveHpMp, setLiveHpMp] = useState<LiveHpMp | null>(null);
     const [fastCore, setFastCore] = useState<FastCore | null>(null);
@@ -1729,21 +1731,28 @@ export default function PlayerCabinet({
 
             <div className="sira-cabinet-content" hidden={cabinetTab !== 'grimoire'}>
                 <section className="nero-panel">
-                    <SectionTitle eyebrow="" title="Заклинания" meta={spells.length}/>
+                    <SectionTitle eyebrow="" title="Гримуар" meta={spells.length}/>
+                    <div className="sira-grimoire-switch" role="group" aria-label="Раздел гримуара">
+                        <button type="button" className="sira-summon-control" aria-pressed={grimoireTab === 'spells'} onClick={() => setGrimoireTab('spells')}>Заклинания · {spells.length}</button>
+                        <button type="button" className="sira-summon-control" aria-pressed={grimoireTab === 'summons'} onClick={() => setGrimoireTab('summons')}>Призывы · {spells.filter(s => s.form === 'Призыв').length}</button>
+                    </div>
+                    {grimoireTab === 'summons' ? <SummonCollection key={characterId} spells={spells}/> : <>
                     {adminView && invalidSpells.length > 0 ? <div className="nero-spell-warning"><strong>Проверка заклинаний</strong><span>Требуют уточнения параметров: {invalidSpells.length}.</span></div> : null}
                     <div className="sira-skill-list">
                         {spells.map((spell,index) => {
                             const canonical = Number(spell.schemaVersion) === SPELL_SCHEMA_VERSION && Boolean(spell.powerType && spell.form && spell.target && spell.durationMode);
                             return <details key={`${spell.name}-${index}`} className={`nero-skill-card sira-skill-detail nero-spell-card-modern ${adminView && spell.valid === false ? 'needs-fix' : ''}`}>
-                                <summary><strong>{spell.name}</strong>{canonical ? <span className="sira-skill-state">{spell.powerType}</span> : null}</summary>
+                                <summary><strong>{spell.name}</strong>{canonical ? <span className="sira-skill-state">{spell.form === 'Призыв' ? `Призыв · ${spell.powerType}` : spell.powerType}</span> : null}</summary>
                                 {canonical ? <div className="nero-spell-meta"><span>{spell.powerType}</span>{spellSpatialLabels(spell as CanonicalSpell).map(label => <span key={label}>{label}</span>)}<span>{spellDurationLabel(spell as CanonicalSpell)}</span></div> : null}
-                                <p>{spell.description || spell.effect || 'Описание не указано.'}</p>
+                                <p>{(spell.form === 'Призыв' ? visibleSpellEffect(spell) : spell.description || spell.effect) || 'Описание не указано.'}</p>
+                                <SummonProfiles spell={spell}/>
                                 {canonical ? <small className="nero-spell-calculation">{spellCalculationLabel(spell as CanonicalSpell)} · мана по классу</small> : null}
                                 {adminView && spell.valid === false && Array.isArray(spell.issues) && spell.issues.length ? <div className="nero-spell-issues">{spell.issues.map(issue => <span key={`${issue.field}-${issue.message}`}>{issue.message}</span>)}</div> : null}
                             </details>;
                         })}
                         {!spells.length ? <div className="nero-empty">Заклинания не найдены.</div> : null}
                     </div>
+                    </>}
                 </section>
                 {!adminView ? <PlayerSpellDevelopment characterId={characterId} className={data.character.className} spells={spells}
                     initialUpgradePoints={cabinetFast?.upgradePoints ?? data.upgradePoints} onRefreshCabinet={() => setRefreshVersion(current => current+1)}/> : null}

@@ -35,6 +35,7 @@ import {
   type SpellPowerType,
 } from '../questionnaire/questionnaireLogic';
 
+import SummonProfiles from '../spells/SummonProfiles';
 import SummonedCreaturesEditor from '../spells/SummonedCreaturesEditor';
 import './player-spell-development.css';
 
@@ -1096,7 +1097,7 @@ export default function PlayerSpellDevelopment({
             ) : null}
 
             {draft.form === 'Призыв' ? (
-              <SummonedCreaturesEditor creatures={draft.summonedCreatures} onChange={summonedCreatures => patch({ summonedCreatures })} />
+              <SummonedCreaturesEditor allowArt creatures={draft.summonedCreatures} onChange={summonedCreatures => patch({ summonedCreatures })} />
             ) : null}
 
             <label className="spell-dev-field">
@@ -1222,7 +1223,7 @@ export default function PlayerSpellDevelopment({
             ) : null}
 
             <label className="spell-dev-field wide">
-              <span>Эффект</span>
+              <span>{draft.form === 'Призыв' ? 'Эффект заклинания призыва (отдельно от способностей)' : 'Эффект'}</span>
               <textarea
                 rows={5}
                 value={draft.effect}
@@ -1257,6 +1258,8 @@ export default function PlayerSpellDevelopment({
                 : 'баллов'}
             </span>
           </div>
+
+          <SummonProfiles spell={draft}/>
 
           {issues.length ? (
             <div className="spell-dev-issues">
