@@ -13,6 +13,7 @@ import PortalHome from './components/PortalHome';
 import CharacterRankings from './components/CharacterRankings';
 import NpcDirectory from './components/NpcDirectory';
 import BankPage from './components/BankPage';
+import StarShopPage from './components/StarShopPage';
 import './components/class-catalog.css';
 
 import Portal, {
@@ -319,6 +320,7 @@ type AppPage =
   | 'rankings'
   | 'npcs'
   | 'bank'
+  | 'shop'
   | 'cabinet'
   | 'admin'
   | 'eventer';
@@ -381,6 +383,10 @@ function readPortalNavigation(): PortalNavigationSnapshot {
       };
     }
 
+    if (deepLink === 'shop') {
+      return {page:'shop',adminCharacterId:null,cabinetInitialView:'cabinet'};
+    }
+
     if (deepLink === 'bank') {
       return {
         page: 'bank',
@@ -411,6 +417,7 @@ function readPortalNavigation(): PortalNavigationSnapshot {
       'rankings',
       'npcs',
       'bank',
+      'shop',
       'cabinet',
       'admin',
       'eventer',
@@ -1584,6 +1591,12 @@ export default function App() {
   }
 
 
+  if (page === 'shop') {
+    return activeUser?.role === 'admin'
+      ? <StarShopPage onBack={goHome}/>
+      : <main style={{padding:24}}><p>Магазин пока на проверке.</p><button type="button" onClick={goHome}>На главную</button></main>;
+  }
+
   /* =========================
      БАНК ЗВЁЗД
      ========================= */
@@ -1763,6 +1776,10 @@ export default function App() {
             setPage(
               'npcs'
             );
+          }}
+
+          onOpenShop={() => {
+            if (activeUser?.role === 'admin') setPage('shop');
           }}
 
           onOpenBank={() => {
