@@ -1,0 +1,15 @@
+.star-bank-v48 .bank48-evening{margin-top:16px;color:var(--bank-text)}
+.star-bank-v48 .bank48-evening-post{display:grid;gap:12px;padding:14px;border:1px solid var(--bank-border);border-radius:12px;margin:12px 0;background:var(--bank-panel-soft);min-width:0}
+.star-bank-v48 .bank48-evening-post header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.star-bank-v48 .bank48-evening-post header div,.star-bank-v48 .bank48-evening-person,.star-bank-v48 .bank48-evening-sum{display:grid;gap:4px;min-width:0}
+.star-bank-v48 .bank48-evening a{color:var(--bank-star);font-weight:650;text-decoration:underline;overflow-wrap:anywhere}
+.star-bank-v48 .bank48-evening small,.star-bank-v48 .bank48-evening-meta{color:var(--bank-muted);font-size:13px;overflow-wrap:anywhere}
+.star-bank-v48 .bank48-evening-row{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--bank-border);font-size:14px;min-width:0}
+.star-bank-v48 .bank48-evening-row>div{min-width:0;overflow-wrap:anywhere}
+.star-bank-v48 .bank48-evening-sum{text-align:right}.star-bank-v48 .bank48-evening-sum strong,.star-bank-v48 .bank48-evening-post header>strong{color:var(--bank-star);white-space:nowrap}
+.star-bank-v48 .bank48-evening-note{font-size:13px;line-height:1.5;margin:0;padding:10px;border:1px solid var(--bank-border);border-radius:8px;color:var(--bank-text);overflow-wrap:anywhere}
+.star-bank-v48 .bank48-evening-error{color:var(--bank-danger)}
+.star-bank-v48 .bank48-evening-confirm{display:flex;align-items:flex-start;gap:8px;font-size:13px;line-height:1.5}.star-bank-v48 .bank48-evening-confirm input{margin-top:4px;accent-color:var(--bank-star)}
+.star-bank-v48 .bank48-evening details{font-size:13px;min-width:0;color:var(--bank-text)}.star-bank-v48 .bank48-evening summary{cursor:pointer;color:var(--bank-muted)}
+.star-bank-v48 .bank48-evening pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;max-height:300px;overflow:auto;padding:10px;background:var(--bank-panel);border-radius:8px}
+@media(max-width:600px){.star-bank-v48 .bank48-evening-row{grid-template-columns:minmax(0,1fr) auto;gap:8px}.star-bank-v48 .bank48-evening-row>div:nth-child(2){grid-column:1/-1;grid-row:2}.star-bank-v48 .bank48-evening-sum{grid-column:2;grid-row:1}}

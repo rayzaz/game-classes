@@ -2,6 +2,8 @@ import React, {useCallback, useEffect, useMemo, useState, useRef} from 'react';
 import type {LoginUser} from './Portal';
 import './bank.css';
 import './bank-b3.css';
+import './bank-v48.css';
+import BankEveningReports from './BankEveningReports';
 
 type StarAccount = {
   characterId: string;
@@ -9,60 +11,31 @@ type StarAccount = {
   stars: number;
   version: number;
 };
-type StarHistoryItem = {
-  transactionId: string;
-  occurredAt: string;
-  characterId: string;
-  kind: string;
-  amount: number;
-  balanceBefore: number;
-  balanceAfter: number;
-  reason: string;
-  bankerLogin?: string;
-};
 type StarsResponse = {
   ok: boolean;
   available?: boolean;
   stale?: boolean;
   readOnly?: boolean;
   count?: number;
-  observedAt?: string;
   canManageBank?: boolean;
   accounts?: StarAccount[];
   ownAccount?: StarAccount | null;
-  historyAvailable?: boolean;
-  history?: StarHistoryItem[];
-  historyHasMore?: boolean;
   error?: string;
 };
 type Props = {user: LoginUser; onBack: () => void};
 const API = '/.netlify/functions/bank-stars-v2';
 const formatStars = (value: number) => `${new Intl.NumberFormat('ru-RU').format(value)} ⭐`;
-const formatDate = (value: string) => {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('ru-RU',
-    {dateStyle:'short',timeStyle:'short'});
-};
-
 const TRANSACTION_API = '/.netlify/functions/bank-stars-operation-v3';
-function sourceUrl(reason:string) {
-  const match = reason.match(/(?:^|\s)Пост:\s*(https:\/\/\S+)/);
-  if(!match) return '';
-  try {const url=new URL(match[1]);return url.protocol==='https:' ? url.toString() : '';} catch{return '';}
-}
-
 export default function BankPage({onBack}: Props) {
   const [accounts, setAccounts] = useState<StarAccount[]>([]);
   const [mine, setMine] = useState<StarAccount | null>(null);
   const [canManage, setCanManage] = useState(false);
   const [totalCount, setTotalCount] = useState(0);
-  const [observedAt, setObservedAt] = useState('');
-  const [history, setHistory] = useState<StarHistoryItem[]>([]);
-  const [historyAvailable, setHistoryAvailable] = useState(false);
-  const [historyHasMore, setHistoryHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
+  const [page,setPage]=useState(0);
+  const formRef=useRef<HTMLElement|null>(null);
   const [selectedId,setSelectedId]=useState('');
   const [opKind,setOpKind]=useState<'credit'|'debit'>('credit');
   const [amount,setAmount]=useState('');
@@ -89,11 +62,11 @@ export default function BankPage({onBack}: Props) {
       const result=await response.json();
       if(!response.ok || result.ok!==true) throw new Error(result.error||`Ошибка HTTP ${response.status}`);
       setActionMessage(`${result.status==='duplicate'?'Повтор подтверждён':'Операция выполнена'}: ${
-        result.balanceAfter.toLocaleString('ru-RU')} ⭐. Обновление общей таблицы на сайте займёт до 1–2 минут.`);
+        result.balanceAfter.toLocaleString('ru-RU')} ⭐. Баланс обновится автоматически.`);
       pendingId.current='';setAmount('');setPostUrl('');setReason('');
       // Snapshot read may be older until the next minute worker run.
     } catch(err) {setActionMessage((err instanceof Error?err.message:String(err))+
-      ' Если повторяешь запрос, не меняй поля: сохранён прежний ключ операции.');}
+      ' Для безопасного повтора оставь поля без изменений.');}
     finally {setActionBusy(false);}
   };
   const load = useCallback(async (quiet = false) => {
@@ -107,8 +80,8 @@ export default function BankPage({onBack}: Props) {
       }
       if (!data.available) {
         throw new Error(data.stale
-          ? 'Данные звёзд устарели. Дождитесь синхронизации с Google.'
-          : 'Банк звёзд пока не синхронизирован с Google.');
+          ? 'Баланс временно недоступен. Попробуйте обновить позже.'
+          : 'Банк временно недоступен.');
       }
       const manager = data.canManageBank === true;
       setCanManage(manager);
@@ -117,10 +90,6 @@ export default function BankPage({onBack}: Props) {
       setAccounts(manager && Array.isArray(data.accounts) ? data.accounts : []);
       setMine(data.ownAccount || null);
       setTotalCount(manager ? data.count || 0 : 0);
-      setObservedAt(manager ? data.observedAt || '' : '');
-      setHistoryAvailable(data.historyAvailable === true);
-      setHistory(Array.isArray(data.history) ? data.history : []);
-      setHistoryHasMore(data.historyHasMore === true);
       setError('');
     } catch (err) {
       // Fail closed after logout, expiry or a revoked banker permission.
@@ -128,10 +97,6 @@ export default function BankPage({onBack}: Props) {
       setAccounts([]);
       setMine(null);
       setTotalCount(0);
-      setObservedAt('');
-      setHistory([]);
-      setHistoryAvailable(false);
-      setHistoryHasMore(false);
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       if (!quiet) setLoading(false);
@@ -151,157 +116,86 @@ export default function BankPage({onBack}: Props) {
       `${account.name} ${account.characterId}`.toLocaleLowerCase('ru').includes(search));
   }, [accounts, canManage, query]);
 
-  const visibleHistory = useMemo(() => {
-    if (!canManage || !query.trim()) return history;
-    const ids = new Set(visibleAccounts.map(account => account.characterId));
-    return history.filter(item => ids.has(item.characterId));
-  }, [canManage, history, query, visibleAccounts]);
+  const pageSize=8;
+  const pageCount=Math.max(1,Math.ceil(visibleAccounts.length/pageSize));
+  const safePage=Math.min(page,pageCount-1);
+  const pageAccounts=visibleAccounts.slice(safePage*pageSize,(safePage+1)*pageSize);
+  const selected=canManage ? accounts.find(account=>account.characterId===selectedId) : undefined;
+  const qty=Number(amount);
+  const validQty=Number.isSafeInteger(qty)&&qty>=1&&qty<=1000000;
+  const chooseAccount=(id:string)=>{
+    if(actionBusy) return;
+    if(id!==selectedId){setSelectedId(id);invalidateRequest();}
+    if(window.matchMedia('(max-width: 760px)').matches) formRef.current?.scrollIntoView({block:'start',behavior:'smooth'});
+  };
 
   return (
-    <main className="star-bank-root">
+    <main className="star-bank-root star-bank-v48">
       <div className="star-bank-shell">
         <header className="star-bank-topbar">
-          <div>
-            <div className="star-bank-kicker">ГОСУДАРСТВЕННЫЕ МАГИЧЕСКИЕ УСЛУГИ</div>
-            <h1>Банк звёзд</h1>
-            {canManage ? <p>Управление счетами звёзд. Источник — Google Sheets. Юли здесь не используются.</p> : null}
-          </div>
+          <div><h1>Банк звёзд</h1></div>
           <div className="star-bank-topbar-actions">
-            {canManage ? <span className="star-bank-role-badge">★ Банковский доступ</span> : null}
-            <button className="star-bank-secondary-button" type="button" onClick={onBack}>← На главную</button>
+            <button type="button" className="star-bank-secondary-button" onClick={onBack}>← На главную</button>
           </div>
         </header>
-
-        {error ? <div className="star-bank-message star-bank-message-error" role="alert">{error}</div> : null}
-
-        <section className="star-bank-summary-grid">
-          {(mine || !canManage) ? (
-            <article className="star-bank-summary-card star-bank-summary-primary">
-              <span>Ваш счёт</span>
-              <strong>{mine ? formatStars(mine.stars) : '—'}</strong>
-              <small>{mine ? mine.name : (loading ? 'Загрузка…' : 'Счёт не привязан к вашему персонажу. Обратитесь к администратору.')}</small>
-            </article>
-          ) : null}
-          {canManage ? (
-            <>
-              <article className="star-bank-summary-card">
-                <span>Счета звёзд</span>
-                <strong>{totalCount || '—'}</strong>
-                <small>Полный список доступен только администратору и банкиру</small>
-              </article>
-              <article className="star-bank-summary-card">
-                <span>Последняя синхронизация с Google</span>
-                <strong className="star-bank-summary-date">{observedAt ? formatDate(observedAt) : '—'}</strong>
-                <small>Проверка обновлений каждые 30 секунд</small>
-              </article>
-            </>
-          ) : null}
-        </section>
-
-        {canManage ? (
-          <section className="star-bank-directory">
-            <h2>Операция со звёздами</h2>
-            <p>Основание: ссылка на вечерний пост или текст причины. Повторные отправки одной операции защищены ключом запроса.</p>
-            <form className="star-bank-b3-form" onSubmit={submitOperation}>
-              <label>Персонаж
-                <select required value={selectedId} onChange={e=>{setSelectedId(e.target.value);invalidateRequest();}}>
-                  <option value="">Выбери персонажа</option>
-                  {accounts.map(account=><option key={account.characterId} value={account.characterId}>{account.name} — {account.stars} ⭐</option>)}
-                </select>
-              </label>
-              <label>Действие
-                <select value={opKind} onChange={e=>{setOpKind(e.target.value as 'credit'|'debit');invalidateRequest();}}>
-                  <option value="credit">Начислить ⭐</option><option value="debit">Списать ⭐</option>
-                </select>
-              </label>
-              <label>Количество звёзд
-                <input type="number" min="1" max="1000000" step="1" required value={amount}
-                  onChange={e=>{setAmount(e.target.value);invalidateRequest();}}/>
-              </label>
-              <label className="star-bank-b3-wide">Ссылка на вечерний пост (необязательно при наличии причины)
-                <input type="url" placeholder="https://vk.com/wall..." value={postUrl}
-                  onChange={e=>{setPostUrl(e.target.value);invalidateRequest();}}/>
-              </label>
-              <label className="star-bank-b3-wide">Причина (необязательно при наличии ссылки)
-                <input type="text" maxLength={180} placeholder="Награда за интерактив" value={reason}
-                  onChange={e=>{setReason(e.target.value);invalidateRequest();}}/>
-              </label>
-              <button type="submit" disabled={actionBusy || !selectedId} className="star-bank-secondary-button">
-                {actionBusy?'Отправка…':opKind==='credit'?'Начислить звёзды':'Списать звёзды'}
-              </button>
-            </form>
-            {actionMessage ? <p className="star-bank-b3-result" role="status">{actionMessage}</p> : null}
+        {error ? <div className="star-bank-message star-bank-message-error bank48-error" role="alert"><span>{error}</span><button type="button" className="star-bank-secondary-button" onClick={()=>void load()} disabled={loading}>Повторить</button></div> : null}
+        {loading&&!mine&&!canManage ? <div className="star-bank-empty" role="status">Загрузка…</div> : null}
+        {!loading&&!error&&!canManage ? (
+          <section className="bank48-own" aria-label="Ваш счёт">
+            <div className="bank48-own-mark" aria-hidden="true">★</div>
+            <div className="bank48-own-copy"><span>Ваш баланс</span><strong>{mine ? formatStars(mine.stars) : '—'}</strong>
+              <small>{mine ? mine.name : 'Счёт пока не привязан.'}</small></div>
+            <button type="button" className="star-bank-secondary-button" onClick={()=>void load()} disabled={loading}>Обновить</button>
           </section>
         ) : null}
-
         {canManage ? (
-          <section className="star-bank-directory">
-            <div className="star-bank-directory-head">
-              <div>
-                <h2>Все счета звёзд</h2>
-                <p>Начисляйте или списывайте звёзды за вечерние посты. Каждая операция записывается в Google.</p>
-              </div>
-              <div className="star-bank-directory-tools">
-                <input type="search" aria-label="Поиск персонажа" value={query}
-                  onChange={event => setQuery(event.target.value)} placeholder="Поиск по имени или ID"/>
-                <button type="button" className="star-bank-secondary-button" onClick={() => void load()}>Обновить</button>
-              </div>
+          <>
+            {mine ? <section className="bank48-own bank48-own-compact" aria-label="Ваш счёт">
+              <div className="bank48-own-copy"><span>Ваш баланс · {mine.name}</span><strong>{formatStars(mine.stars)}</strong></div>
+            </section> : null}
+            <div className="bank48-workspace">
+              <section className="bank48-panel bank48-accounts" aria-label="Счета звёзд">
+                <div className="bank48-panel-head"><h2>Счета <span className="bank48-count">{totalCount}</span></h2>
+                  <button type="button" className="star-bank-secondary-button" onClick={()=>void load()} disabled={loading}>Обновить</button></div>
+                <input className="bank48-input bank48-search" type="search" aria-label="Поиск персонажа" placeholder="Поиск персонажа" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/>
+                <div className="bank48-list">
+                  {pageAccounts.map(account=>(<button key={account.characterId} type="button" disabled={actionBusy}
+                    className={`bank48-account${selectedId===account.characterId?' is-selected':''}`} aria-pressed={selectedId===account.characterId}
+                    onClick={()=>chooseAccount(account.characterId)}>
+                    <span className="bank48-account-name">{account.name}</span><strong>{formatStars(account.stars)}</strong><span aria-hidden="true" className="bank48-chevron">›</span>
+                  </button>))}
+                  {!pageAccounts.length ? <div className="star-bank-empty">{loading?'Загрузка…':'Счета не найдены.'}</div> : null}
+                </div>
+                <div className="bank48-pagination">
+                  <span>{visibleAccounts.length ? `${safePage*pageSize+1}–${Math.min((safePage+1)*pageSize,visibleAccounts.length)} из ${visibleAccounts.length}` : '0 счетов'}</span>
+                  <div><button type="button" className="star-bank-secondary-button" aria-label="Предыдущая страница" disabled={safePage===0} onClick={()=>setPage(safePage-1)}>←</button>
+                    <button type="button" className="star-bank-secondary-button" aria-label="Следующая страница" disabled={safePage+1>=pageCount} onClick={()=>setPage(safePage+1)}>→</button></div>
+                </div>
+              </section>
+              <section className="bank48-panel bank48-operation" ref={formRef} aria-label="Операция со звёздами">
+                <div className="bank48-panel-head"><h2>Операция</h2></div>
+                {selected ? <div className="bank48-selected"><span>{selected.name}</span><strong>{formatStars(selected.stars)}</strong></div> : <div className="bank48-select-hint">Выберите персонажа из списка счетов.</div>}
+                <form onSubmit={submitOperation}>
+                  <fieldset disabled={actionBusy||!selected} className="bank48-fields">
+                    <div className="bank48-kind" role="group" aria-label="Действие">
+                      <button type="button" aria-pressed={opKind==='credit'} className={opKind==='credit'?'is-active':''} onClick={()=>{if(opKind!=='credit'){setOpKind('credit');invalidateRequest();}}}>+ Начислить</button>
+                      <button type="button" aria-pressed={opKind==='debit'} className={opKind==='debit'?'is-active is-debit':''} onClick={()=>{if(opKind!=='debit'){setOpKind('debit');invalidateRequest();}}}>− Списать</button>
+                    </div>
+                    <label>Количество звёзд<input className="bank48-input" type="number" min="1" max="1000000" step="1" required value={amount} placeholder="0" onChange={e=>{setAmount(e.target.value);invalidateRequest();}}/></label>
+                    <label>Ссылка на пост<input className="bank48-input" type="url" placeholder="https://vk.com/wall…" value={postUrl} onChange={e=>{setPostUrl(e.target.value);invalidateRequest();}}/></label>
+                    <label>Причина<input className="bank48-input" type="text" maxLength={180} placeholder="Например, награда за интерактив" value={reason} onChange={e=>{setReason(e.target.value);invalidateRequest();}}/></label>
+                    <small className="bank48-hint">Укажите ссылку или причину.</small>
+                    <button type="submit" className={`bank48-submit${opKind==='debit'?' is-debit':''}`} disabled={actionBusy||!selected||!validQty||(!reason.trim()&&!postUrl.trim())}>
+                      {actionBusy?'Отправка…':opKind==='credit'?'Начислить звёзды':'Списать звёзды'}
+                    </button>
+                  </fieldset>
+                </form>
+                {actionMessage ? <p className="bank48-result" role="status">{actionMessage}</p> : null}
+              </section>
             </div>
-            {loading ? <div className="star-bank-empty">Загрузка счетов…</div> : null}
-            {!loading && !error && visibleAccounts.length === 0 ?
-              <div className="star-bank-empty">Счета не найдены.</div> : null}
-            {!loading && !error ? <div className="star-bank-list">
-              {visibleAccounts.map((account,index) => (
-                <article key={account.characterId} className="star-bank-row">
-                  <div className="star-bank-number">{index + 1}</div>
-                  <div className="star-bank-account-copy">
-                    <strong>{account.name}</strong>
-                    <span>{account.characterId}</span>
-                  </div>
-                  <div className="star-bank-balance">{formatStars(account.stars)}</div>
-                  <button type="button" className="star-bank-secondary-button"
-                    onClick={()=>{setSelectedId(account.characterId);invalidateRequest();}}
-                    aria-label={`Операция для ${account.name}`}>Выбрать</button>
-                </article>
-              ))}
-            </div> : null}
-          </section>
+            <BankEveningReports accounts={accounts}/>
+          </>
         ) : null}
-
-        <section className="star-bank-directory">
-          <div className="star-bank-directory-head">
-            <div>
-              <h2>{canManage ? 'История операций со звёздами' : 'История ваших операций'}</h2>
-              {canManage ? <p>Последние операции из вкладки «История звёзд» в Google.</p> : null}
-            </div>
-            {!canManage ? <button type="button" className="star-bank-secondary-button"
-              onClick={() => void load()}>Обновить</button> : null}
-          </div>
-          {loading ? <div className="star-bank-empty">Загрузка истории…</div> : null}
-          {!loading && !error && !historyAvailable ?
-            <div className="star-bank-empty">История ещё не синхронизирована с Google.</div> : null}
-          {!loading && !error && historyAvailable && visibleHistory.length === 0 ?
-            <div className="star-bank-empty">Операций пока нет.</div> : null}
-          {!loading && !error && historyAvailable && visibleHistory.length > 0 ? (
-            <div className="star-bank-list">
-              {visibleHistory.map(item => (
-                <article key={item.transactionId} className="star-bank-row">
-                  <div className="star-bank-account-copy">
-                    <strong>{item.kind} · {formatStars(item.amount)}</strong>
-                    <span>{formatDate(item.occurredAt)}{canManage ? ` · ${accounts.find(x=>x.characterId===item.characterId)?.name || item.characterId}` : ''}</span>
-                    {item.reason ? <span>{item.reason}</span> : null}
-                    {sourceUrl(item.reason) ? <a href={sourceUrl(item.reason)} target="_blank"
-                      rel="noopener noreferrer">Открыть вечерний пост ↗</a> : null}
-                    {canManage && item.bankerLogin ? <span>Банкир: {item.bankerLogin}</span> : null}
-                  </div>
-                  <div className="star-bank-balance">{formatStars(item.balanceAfter)}</div>
-                </article>
-              ))}
-            </div>
-          ) : null}
-          {historyHasMore && historyAvailable && !loading && !error ?
-            <div className="star-bank-empty">Показаны последние операции. Полная история хранится в Google.</div> : null}
-        </section>
       </div>
     </main>
   );
