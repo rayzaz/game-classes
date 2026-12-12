@@ -7,6 +7,9 @@ import { SPELL_SCHEMA_VERSION, spellCalculationLabel, spellDurationLabel, spellS
 import { EFFECT_STATS_V4, effectsV4Text, type CharacterEffectsV4, type StatsV4 } from '../lib/characterEffectsV4';
 import './player/player-character-themes.css';
 import './player/player-character-effects-v4.css';
+import './player/player-cabinet-v44.css';
+import { projectCabinetSkills, projectCabinetRadar, visibleCabinetRadar, resolveCabinetClass } from '../lib/playerCabinetV44.mjs';
+import { CLASSES } from '../data/classes';
 
 const PLAYER_CABINET_API = '/.netlify/functions/character-data';
 const ADMIN_CABINET_API = '/.netlify/functions/admin-character-data';
@@ -155,6 +158,8 @@ type CharacterData = {
     battleRadar: RadarPoint[];
 
     classSkills: ClassSkill[];
+    classBaseFeature?: ClassSkill | null;
+    classPerksCatalog?: {ready:boolean;source:string};
 
     specialSkills: SpecialSkill[];
 
@@ -200,7 +205,7 @@ function SectionTitle({
     meta,
 }: {
     eyebrow: string;
-    title: string;
+    title: React.ReactNode;
     meta?: React.ReactNode;
 }) {
     return (
@@ -208,9 +213,7 @@ function SectionTitle({
 
             <div>
 
-                <div className="nero-kicker">
-                    {eyebrow}
-                </div>
+                {eyebrow ? <div className="nero-kicker">{eyebrow}</div> : null}
 
                 <h2>
                     {title}
@@ -423,357 +426,37 @@ function BattleCard({
 }
 
 
-function BattleRadar({
-    points,
-}: {
-    points: RadarPoint[];
-}) {
-    const items =
-        points ??
-        [];
-
-    if (
-        !items.length
-    ) {
-        return (
-            <div className="nero-empty">
-                Нет данных для диаграммы.
-            </div>
-        );
-    }
-
-    const width =
-        680;
-
-    const height =
-        570;
-
-    const cx =
-        340;
-
-    const cy =
-        285;
-
-    const radius =
-        190;
-
-    const axisCount =
-        items.length;
-
-    const getPoint =
-        (
-            index: number,
-            ratio: number,
-            extra = 0
-        ) => {
-
-            const angle =
-                -Math.PI /
-                2 +
-                (
-                    index *
-                    Math.PI *
-                    2
-                ) /
-                axisCount;
-
-            const r =
-                radius *
-                ratio +
-                extra;
-
-            return {
-                x:
-                    cx +
-                    Math.cos(
-                        angle
-                    ) *
-                    r,
-
-                y:
-                    cy +
-                    Math.sin(
-                        angle
-                    ) *
-                    r,
-            };
-        };
-
-    const polygon =
-        items
-            .map(
-                (
-                    item,
-                    index
-                ) => {
-
-                    const ratio =
-                        Math.max(
-                            0,
-
-                            Math.min(
-                                1,
-
-                                (
-                                    item.percent ||
-                                    0
-                                ) /
-                                100
-                            )
-                        );
-
-                    const point =
-                        getPoint(
-                            index,
-                            ratio
-                        );
-
-                    return (
-                        `${point.x},${point.y}`
-                    );
-                }
-            )
-            .join(
-                ' '
-            );
-
-    return (
-        <div className="nero-radar-wrap">
-
-            <svg
-                viewBox={
-                    `0 0 ${width} ${height}`
-                }
-
-                role="img"
-
-                aria-label="Нормализованная диаграмма боевого профиля"
-
-                className="nero-radar"
-            >
-
-                {
-                    [
-                        0.25,
-                        0.5,
-                        0.75,
-                        1,
-                    ].map(
-                        ring => {
-
-                            const ringPoints =
-                                items
-                                    .map(
-                                        (
-                                            _,
-                                            index
-                                        ) => {
-
-                                            const p =
-                                                getPoint(
-                                                    index,
-                                                    ring
-                                                );
-
-                                            return (
-                                                `${p.x},${p.y}`
-                                            );
-                                        }
-                                    )
-                                    .join(
-                                        ' '
-                                    );
-
-                            return (
-                                <polygon
-                                    key={
-                                        ring
-                                    }
-
-                                    points={
-                                        ringPoints
-                                    }
-
-                                    fill="none"
-
-                                    stroke="currentColor"
-
-                                    strokeOpacity={
-                                        ring ===
-                                            1
-                                            ? 0.32
-                                            : 0.13
-                                    }
-
-                                    strokeWidth={
-                                        ring ===
-                                            1
-                                            ? 1.5
-                                            : 1
-                                    }
-                                />
-                            );
-                        }
-                    )
-                }
-
-                {
-                    items.map(
-                        (
-                            _,
-                            index
-                        ) => {
-
-                            const end =
-                                getPoint(
-                                    index,
-                                    1
-                                );
-
-                            return (
-                                <line
-                                    key={
-                                        `axis-${index}`
-                                    }
-
-                                    x1={
-                                        cx
-                                    }
-
-                                    y1={
-                                        cy
-                                    }
-
-                                    x2={
-                                        end.x
-                                    }
-
-                                    y2={
-                                        end.y
-                                    }
-
-                                    stroke="currentColor"
-
-                                    strokeOpacity="0.14"
-                                />
-                            );
-                        }
-                    )
-                }
-
-                <polygon
-                    points={
-                        polygon
-                    }
-
-                    fill="currentColor"
-
-                    fillOpacity="0.14"
-
-                    stroke="currentColor"
-
-                    strokeWidth="3"
-
-                    strokeLinejoin="round"
-                />
-
-                {
-                    items.map(
-                        (
-                            item,
-                            index
-                        ) => {
-
-                            const p =
-                                getPoint(
-                                    index,
-                                    1,
-                                    54
-                                );
-
-                            const anchor =
-                                p.x <
-                                    cx -
-                                    30
-                                    ? 'end'
-                                    : p.x >
-                                        cx +
-                                        30
-                                        ? 'start'
-                                        : 'middle';
-
-                            return (
-                                <text
-                                    key={
-                                        item.label
-                                    }
-
-                                    x={
-                                        p.x
-                                    }
-
-                                    y={
-                                        p.y
-                                    }
-
-                                    textAnchor={
-                                        anchor
-                                    }
-
-                                    fill="currentColor"
-
-                                    fontSize="13"
-                                >
-
-                                    <tspan
-                                        x={
-                                            p.x
-                                        }
-
-                                        dy="0"
-                                    >
-                                        {
-                                            item.icon
-                                        }{' '}
-                                        {
-                                            item.label
-                                        }
-                                    </tspan>
-
-                                    <tspan
-                                        x={
-                                            p.x
-                                        }
-
-                                        dy="17"
-
-                                        fontWeight="700"
-                                    >
-                                        {
-                                            formatNumber(
-                                                item.percent,
-                                                1
-                                            )
-                                        }
-                                        %
-                                    </tspan>
-
-                                </text>
-                            );
-                        }
-                    )
-                }
-
-            </svg>
-
-            <div className="nero-radar-note">
-                Каждая ось нормализована относительно системного TOP своего показателя.
-            </div>
-
-        </div>
-    );
+function BattleRadar({ points }: { points: RadarPoint[] }) {
+    const items = visibleCabinetRadar(points);
+    const barList = (className: string) => <div className={className}>
+        {items.map((item, index) => <div className="sira-radar-legend-item" key={item.label}>
+            <div><span>{index + 1}. {item.icon} {item.label}</span><strong>{formatNumber(item.percent, 1)}%</strong></div>
+            <div className="sira-radar-legend-track"><span style={{width: `${Math.min(100, Math.max(0, item.percent))}%`}}/></div>
+        </div>)}
+    </div>;
+    if (!items.length) return <div className="nero-empty">Нет ненулевых характеристик для диаграммы.</div>;
+    if (items.length < 3) return <div className="nero-radar-wrap">{barList('sira-radar-fallback')}<div className="nero-radar-note">Доля от предельного значения характеристики.</div></div>;
+    const width = 620, height = 490, cx = 310, cy = 245, radius = 150;
+    const point = (index: number, ratio: number) => {
+        const angle = -Math.PI / 2 + index * 2 * Math.PI / items.length;
+        return {x: cx + Math.cos(angle) * radius * ratio, y: cy + Math.sin(angle) * radius * ratio};
+    };
+    const polygon = (ratios: number[]) => ratios.map((ratio, i) => {const p = point(i, ratio); return `${p.x},${p.y}`;}).join(' ');
+    return <div className="nero-radar-wrap sira-battle-radar">
+        <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Диаграмма ненулевых боевых характеристик" className="nero-radar">
+            {[.25,.5,.75,1].map(ring => <polygon key={ring} points={polygon(items.map(() => ring))} fill="none" stroke="currentColor" strokeOpacity={ring === 1 ? .55 : .22} strokeWidth={ring === 1 ? 1.5 : 1}/>)}
+            {items.map((item,i) => {const p=point(i,1); return <line key={item.label} x1={cx} y1={cy} x2={p.x} y2={p.y} stroke="currentColor" strokeOpacity=".23"/>;})}
+            <polygon points={polygon(items.map(item => Math.min(1, Math.max(0, item.percent / 100))))} fill="currentColor" fillOpacity=".16" stroke="currentColor" strokeWidth="3" strokeLinejoin="round"/>
+            {items.map((item,i) => {const p=point(i,1.30); const value=point(i,Math.min(1,Math.max(0,item.percent/100))); return <g key={item.label}>
+                <circle cx={value.x} cy={value.y} r="3" fill="currentColor"/>
+                <text className="sira-radar-axis-label" x={p.x} y={p.y-5} textAnchor="middle" fill="currentColor" fontSize="17" fontWeight="600"><tspan x={p.x}>{item.icon} {item.label}</tspan><tspan x={p.x} dy="21" fontWeight="700">{formatNumber(item.percent,1)}%</tspan></text>
+                <text className="sira-radar-axis-index" x={p.x} y={p.y} textAnchor="middle" dominantBaseline="middle" fill="currentColor" fontSize="27" fontWeight="700">{i+1}</text>
+            </g>;})}
+        </svg>
+        {barList('sira-radar-mobile-legend')}
+        <div className="nero-radar-note">Доля от предельного значения каждой характеристики. Нулевые оси скрыты.</div>
+    </div>;
 }
-
 
 function PchkTriangle({
     data,
@@ -1045,6 +728,7 @@ function PchkTriangle({
 
                     fill="currentColor"
 
+                    className="sira-pchk-axis-value"
                     fontSize="12"
                 >
                     {
@@ -1093,6 +777,7 @@ function PchkTriangle({
 
                     fill="currentColor"
 
+                    className="sira-pchk-axis-value"
                     fontSize="12"
                 >
                     {
@@ -1141,6 +826,7 @@ function PchkTriangle({
 
                     fill="currentColor"
 
+                    className="sira-pchk-axis-value"
                     fontSize="12"
                 >
                     {
@@ -1168,8 +854,11 @@ function PchkTriangle({
 
             </svg>
 
+            <div className="sira-pchk-mobile-values">
+                {([['Покров', data.protection], ['Чувство', data.senses], ['Контроль', data.control]] as const).map(([label, stat]) => <div key={label}><span>{label}</span><strong>{formatNumber(stat.current,0)} / {formatNumber(stat.max,0)} · {formatNumber(stat.percent,1)}%</strong></div>)}
+            </div>
             <div className="nero-radar-note">
-                ПЧК показывает развитие Покрова, Чувства и Контроля относительно системного максимума.
+                Покров, Чувство и Контроль — развитие относительно максимума.
             </div>
 
         </div>
@@ -1306,6 +995,13 @@ export default function PlayerCabinet({
             null
         );
 
+    const cabinetTabs = [
+        ['overview', 'Обзор'], ['stats', 'Характеристики'], ['pchk', 'ПЧК'],
+        ['class', 'Классовое развитие'], ['heritage', 'Раса и особенности'],
+        ['grimoire', 'Гримуар'], ['inventory', 'Инвентарь'], ['finance', 'Финансы'],
+    ] as const;
+    const [cabinetTab, setCabinetTab] = useState<typeof cabinetTabs[number][0]>('overview');
+    useEffect(() => { setCabinetTab('overview'); }, [characterId]);
     const [liveHpMp, setLiveHpMp] = useState<LiveHpMp | null>(null);
     const [fastCore, setFastCore] = useState<FastCore | null>(null);
 
@@ -1554,11 +1250,11 @@ export default function PlayerCabinet({
                         return previous; // Never regress to an older Character DB snapshot.
                     }
                     const oldFields = [previous.character, previous.profile, previous.pchk,
-                        previous.battle, previous.battleRadar, previous.classSkills,
+                        previous.battle, previous.battleRadar, previous.classSkills, previous.classBaseFeature, previous.classPerksCatalog,
                         previous.specialSkills, previous.spells, previous.inventory,
                         previous.effectsV4, previous.effectiveStatsV4];
                     const newFields = [result.character, result.profile, result.pchk,
-                        result.battle, result.battleRadar, result.classSkills,
+                        result.battle, result.battleRadar, result.classSkills, result.classBaseFeature, result.classPerksCatalog,
                         result.specialSkills, result.spells, result.inventory,
                         result.effectsV4, result.effectiveStatsV4];
                     if (JSON.stringify(oldFields) === JSON.stringify(newFields)) return previous;
@@ -1570,6 +1266,8 @@ export default function PlayerCabinet({
                         battle: result.battle,
                         battleRadar: result.battleRadar,
                         classSkills: result.classSkills,
+                        classBaseFeature: result.classBaseFeature,
+                        classPerksCatalog: result.classPerksCatalog,
                         specialSkills: result.specialSkills,
                         spells: result.spells,
                         inventory: result.inventory,
@@ -1830,10 +1528,6 @@ export default function PlayerCabinet({
     const cabinetHealthStat = cabinetLive?.health ?? data.health;
     const cabinetManaStat = cabinetLive?.mana ?? data.mana;
 
-    // V4 totals are a preview from the authoritative TECH snapshot.
-    // Live current HP/MP remain unchanged until resource accounting supports bonuses.
-    const v4HpBreakdown = data.effectiveStatsV4?.breakdown?.hp;
-    const v4MpBreakdown = data.effectiveStatsV4?.breakdown?.mp;
 
     const cabinetHealth =
         Math.max(
@@ -1881,1340 +1575,216 @@ export default function PlayerCabinet({
             )
             : 0;
 
-    const unlockedClassSkills =
-        classSkills.filter(
-            skill =>
-                skill.unlocked
-        );
-
-    const nextClassSkill =
-        classSkills.find(
-            skill =>
-                !skill.unlocked
-        );
-
+    const projectedSkills = projectCabinetSkills(classSkills, cabinetLevel.current, cabinetLevel.progress);
+    const unlockedCount = projectedSkills.filter(skill => skill.unlocked).length;
+    const nextSkill = projectedSkills.find(skill => !skill.unlocked);
+    const radar = projectCabinetRadar(data.battleRadar ?? [], v4Stats, cabinetHealthStat.max, cabinetManaStat.max);
+    const catalogClass = resolveCabinetClass(data.character.className, CLASSES);
+    const classLabel = catalogClass?.name || data.character.className.replace(/^[^\p{L}\p{N}]+/u, '').trim() || 'Класс не указан';
+    const classIcon = catalogClass?.image || (catalogClass ? `/class-icons/${catalogClass.id}.png` : '');
+    const classIdentity = <span className="sira-class-identity">{classIcon ? <img src={classIcon} alt="" onError={event => {event.currentTarget.hidden = true;}}/> : null}<span>{classLabel}</span></span>;
+    const race = data.effectsV4?.race || (data.effectsV4 ? 'Человек' : '');
+    const visibleSources = (v4Sources ?? []).filter(source => adminView || source.enabled);
+    const raceSources = visibleSources.filter(source => source.kind === 'race');
+    const features = visibleSources.filter(source => source.kind !== 'race');
+    const baseStatFromRadar = (label: string) => radar.find(point => point.label === label)?.actual;
+    const statValues: Partial<StatsV4> = {
+        ...v4Battle,
+        strength: baseStatFromRadar('Физ. сила'), speed: baseStatFromRadar('Скорость'),
+        ...v4Stats,
+        hp: cabinetHealthStat.max, mp: cabinetManaStat.max,
+    };
+    const resourceMismatch = v4Stats && (Math.abs(v4Stats.hp - cabinetHealthStat.max) > .01 || Math.abs(v4Stats.mp - cabinetManaStat.max) > .01);
+    const renderSource = (source: NonNullable<typeof v4Sources>[number]) => (
+        <article className="nero-skill-card sira-source-card" key={source.id}>
+            <div className="nero-skill-top">
+                <span>{source.kind === 'race' ? 'Расовые свойства' : ({book:'Особенность книги',rp:'Ролевая особенность',curse:'Проклятие',blessing:'Благословение'} as Record<string,string>)[source.origin] || 'Особенность'}</span>
+                {adminView && !source.enabled ? <span>Отключено</span> : null}
+            </div>
+            {source.kind !== 'race' || source.name !== race ? <h3>{source.name}</h3> : null}
+            {source.description ? <p>{source.description}</p> : null}
+            {source.effects.length ? <ul className="nero-v4-effects-list">
+                {source.effects.map(effect => <li key={effect.id}>
+                    {effectsV4Text(effect)}{effect.kind === 'ability' && effect.trigger !== 'always' ? (effect.trigger === 'battle' ? ' · только в бою' : ' · условно') : ''}
+                    {effect.description ? ` — ${effect.description}` : ''}
+                </li>)}
+            </ul> : null}
+        </article>
+    );
 
     return (
-        <main
-            className={
-                `nero-cabinet nero-modern ${characterThemeClass}`
-            }
-        >
-
-            {/* =========================
-                ВЕРХНЯЯ ПАНЕЛЬ
-                ========================= */}
-
-            <div className="nero-toolbar">
-
-                <button
-                    className="nero-button nero-button-back"
-
-                    onClick={
-                        onBack
-                    }
-                >
-
-                    <span aria-hidden>
-                        ←
-                    </span>
-
-                    <span>
-                        {
-                            adminView
-                                ? 'Назад к персонажам'
-                                : 'Назад в каталог'
-                        }
-                    </span>
-
+        <main className={`nero-cabinet nero-modern sira-cabinet-v44 ${characterThemeClass}`}>
+            <div className="nero-toolbar sira-cabinet-toolbar">
+                <button type="button" className="nero-button nero-button-back" onClick={onBack}>
+                    <span aria-hidden>←</span> {adminView ? 'К персонажам' : 'В каталог'}
                 </button>
-
-
-                <button
-                    className="nero-button"
-
-                    type="button"
-
-                    onClick={
-                        () =>
-                            setView(
-                                'events'
-                            )
-                    }
-                >
-                    {
-                        adminView
-                            ? '✦ Ивенты персонажа'
-                            : '✦ Ивенты'
-                    }
-                </button>
-
-
-                <button
-                    className="nero-button"
-
-                    type="button"
-
-                    onClick={
-                        () =>
-                            setView(
-                                'family'
-                            )
-                    }
-                >
-                    {
-                        adminView
-                            ? '🌳 Родословная персонажа'
-                            : '🌳 Родословная'
-                    }
-                </button>
-
-
-                <div className="nero-sync-pill">
-
-                    <span className="nero-sync-dot" />
-
-                    <span>
-                        {
-                            adminView
-                                ? 'Режим администратора · данные синхронизированы'
-                                : 'Данные синхронизированы'
-                        }
-                    </span>
-
+                <button type="button" className="nero-button" onClick={() => setView('family')}>🌳 Родословная</button>
+                <button type="button" className="nero-button" onClick={() => setView('events')}>✦ Ивенты</button>
+                {adminView ? <span className="sira-admin-label">Режим администратора</span> : null}
+            </div>
+            <section className="nero-hero sira-cabinet-hero">
+                <CharacterPortrait characterId={characterId} name={cabinetName} portrait={data.character.portrait}/>
+                <div className="nero-identity">
+                    <h1>{cabinetName}</h1>
+                    <div className="nero-tags">
+                        {race ? <span>{race}</span> : null}
+                        <span className="sira-class-tag">{classIdentity}</span>
+                        {data.character.magicType ? <span>✦ {data.character.magicType}</span> : null}
+                    </div>
+                    <p className="sira-character-affiliation">{[data.character.squad,data.character.rank].filter(Boolean).join(' · ')}</p>
+                    <p className="nero-player">Игрок: {data.character.player || '—'}</p>
                 </div>
+                <div className="nero-level-card"><span>Уровень</span><strong>{cabinetLevel.current}</strong></div>
+            </section>
+            <nav className="sira-cabinet-tabs" aria-label="Разделы личного кабинета">
+                {cabinetTabs.map(([key,label]) => <button key={key} type="button"
+                    className="nero-button sira-cabinet-tab" aria-current={cabinetTab === key ? 'page' : undefined}
+                    onClick={() => setCabinetTab(key)}>{label}</button>)}
+            </nav>
 
+            <div className="sira-cabinet-content" hidden={cabinetTab !== 'overview'}>
+                <section className="nero-metrics-grid">
+                    {[
+                        {label:'❤️ Здоровье',value:`${formatNumber(cabinetHealth)} / ${formatNumber(cabinetHealthStat.max)}`,percent:hpPercent,kind:'hp'},
+                        {label:'◆ Мана',value:`${formatNumber(cabinetMana)} / ${formatNumber(cabinetManaStat.max)}`,percent:manaPercent,kind:'mana'},
+                        {label:'✦ Опыт',value:formatNumber(cabinetLevel.experience,0),percent:cabinetLevel.progress,kind:'exp'},
+                        {label:'★ Баллы прокачки',value:formatNumber(cabinetFast?.upgradePoints ?? data.upgradePoints,0),percent:null,kind:'exp'},
+                    ].map(metric => <article key={metric.label} className={`nero-metric-card nero-metric-${metric.kind}`}>
+                        <div className="nero-metric-top"><span>{metric.label}</span><strong>{metric.value}</strong></div>
+                        {metric.percent !== null ? <><div className="nero-progress-track" role="progressbar" aria-label={metric.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0,Math.min(100,metric.percent))}>
+                            <div className={`nero-progress-fill nero-progress-${metric.kind}`} style={{width:`${Math.max(0,Math.min(100,metric.percent))}%`}}/>
+                        </div><small>{formatNumber(metric.percent,2)}%</small></> : null}
+                    </article>)}
+                </section>
+                <section className="nero-panel">
+                    <SectionTitle eyebrow="" title="О персонаже"/>
+                    <div className="nero-profile-grid">
+                        { [['Рост',profile.height],['Вес',profile.weight],['Возраст',profile.age],['Телосложение',profile.build]].map(([label,value]) => <div key={label} className="nero-profile-cell"><span>{label}</span><strong>{value || '—'}</strong></div>) }
+                    </div>
+                    {profile.history ? <details className="sira-cabinet-details"><summary>История персонажа</summary><div className="nero-history">{profile.history}</div></details> : null}
+                </section>
+                {!adminView ? <ExamRegistrationCard level={cabinetLevel.current} rank={data.character.rank} onOpenEvents={() => setView('events')}/> : null}
+                {adminView && resourceMismatch ? <p className="nero-spell-warning">Максимумы HP/MP в актуальном состоянии отличаются от расчётного снимка. Необходимо проверить синхронизацию.</p> : null}
             </div>
 
-
-            {/* =========================
-                ШАПКА ПЕРСОНАЖА
-                ========================= */}
-
-            <section className="nero-hero">
-
-                <CharacterPortrait
-                    characterId={
-                        characterId
-                    }
-
-                    name={
-                        cabinetName
-                    }
-
-                    portrait={
-                        data.character.portrait
-                    }
-                />
-
-
-                <div className="nero-identity">
-
-                    <div className="nero-kicker">
-                        ГОСМАГ-УСЛУГИ · ЛИЧНОЕ ДЕЛО
-                    </div>
-
-                    <h1>
-                        {
-                            cabinetName
-                        }
-                    </h1>
-
-                    <p className="nero-player">
-                        Игрок:{' '}
-
-                        {
-                            data.character.player
-                        }
-                    </p>
-
-
-                    <div className="nero-tags">
-
-                        <span>
-                            {
-                                data.character.rank
-                            }
-                        </span>
-
-                        <span>
-                            🏰{' '}
-
-                            {
-                                data.character.squad
-                            }
-                        </span>
-
-                        <span>
-                            {
-                                data.character.className
-                            }
-                        </span>
-
-                        {
-                            data.character.magicType
-                                ? (
-                                    <span>
-                                        ✦{' '}
-
-                                        {
-                                            data.character.magicType
-                                        }
-                                    </span>
-                                )
-                                : null
-                        }
-
-                    </div>
-
-
-                    <div className="nero-profile-grid">
-
-                        {
-                            [
-                                [
-                                    'Рост',
-                                    profile.height,
-                                ],
-
-                                [
-                                    'Вес',
-                                    profile.weight,
-                                ],
-
-                                [
-                                    'Возраст',
-                                    profile.age,
-                                ],
-
-                                [
-                                    'Телосложение',
-                                    profile.build,
-                                ],
-                            ].map(
-                                (
-                                    [
-                                        label,
-                                        value,
-                                    ]
-                                ) => (
-                                    <div
-                                        className="nero-profile-cell"
-
-                                        key={
-                                            label
-                                        }
-                                    >
-
-                                        <span>
-                                            {label}
-                                        </span>
-
-                                        <strong>
-                                            {
-                                                value ||
-                                                '—'
-                                            }
-                                        </strong>
-
-                                    </div>
-                                )
-                            )
-                        }
-
-                    </div>
-
-                </div>
-
-
-                <div className="nero-level-card">
-
-                    <span>
-                        Уровень
-                    </span>
-
-                    <strong>
-                        {
-                            cabinetLevel.current
-                        }
-                    </strong>
-
-                    <small>
-                        {
-                            cabinetLevel.progress.toFixed(
-                                2
-                            )
-                        }
-                        % до следующего
-                    </small>
-
-                </div>
-
-            </section>
-
-
-            {!adminView ? (
-                <ExamRegistrationCard
-                    level={
-                        cabinetLevel.current
-                    }
-                    rank={
-                        data.character.rank
-                    }
-                    onOpenEvents={
-                        () =>
-                            setView(
-                                'events'
-                            )
-                    }
-                />
-            ) : null}
-
-
-            {/* =========================
-                ИВЕНТЫ
-                ========================= */}
-
-            <section className="nero-panel">
-
-                <SectionTitle
-                    eyebrow="АКТИВНОСТИ"
-
-                    title={
-                        adminView
-                            ? 'Ивенты персонажа'
-                            : 'Ивенты'
-                    }
-
-                    meta="Игровые события"
-                />
-
-
-                <article className="nero-next-card">
-
-                    <div className="nero-next-copy">
-
-                        <div>
-
-                            <span className="nero-kicker">
-                                {
-                                    adminView
-                                        ? 'ИВЕНТЫ ВЫБРАННОГО ПЕРСОНАЖА'
-                                        : 'ДОСТУПНЫЕ И МОИ ИВЕНТЫ'
-                                }
-                            </span>
-
-                            <h3>
-                                Запись на игровые события
-                            </h3>
-
-                            <p>
-                                {
-                                    adminView
-                                        ? 'Открой ивенты этого персонажа, проверь условия допуска и при необходимости запиши именно его на участие.'
-                                        : 'Выбирай опубликованные ивенты, смотри условия допуска и записывай персонажа на участие.'
-                                }
-                            </p>
-
-                        </div>
-
-
-                        <button
-                            className="nero-button"
-
-                            type="button"
-
-                            onClick={
-                                () =>
-                                    setView(
-                                        'events'
-                                    )
-                            }
-                        >
-                            Открыть ивенты →
-                        </button>
-
-                    </div>
-
-                </article>
-
-            </section>
-
-
-            {/* =========================
-                ИСТОРИЯ
-                ========================= */}
-
-            {
-                profile.history
-                    ? (
-                        <section className="nero-panel">
-
-                            <SectionTitle
-                                eyebrow="ЛИЧНОЕ ДЕЛО"
-
-                                title="История персонажа"
-                            />
-
-                            <div className="nero-history">
-                                {
-                                    profile.history
-                                }
-                            </div>
-
-                        </section>
-                    )
-                    : null
-            }
-
-
-            {/* =========================
-                ОСНОВНЫЕ ПОКАЗАТЕЛИ
-                ========================= */}
-
-            <section className="nero-metrics-grid">
-
-                <article className="nero-metric-card nero-metric-hp">
-
-                    <div className="nero-metric-top">
-
-                        <span>
-                            ❤️ Здоровье
-                        </span>
-
-                        <strong>
-                            {
-                                formatNumber(
-                                    cabinetHealth,
-                                    0
-                                )
-                            }{' '}
-                            /{' '}
-                            {
-                                formatNumber(
-                                    cabinetHealthStat.max,
-                                    0
-                                )
-                            }
-                        </strong>
-
-                    </div>
-
-
-                    <div className="nero-progress-track">
-
-                        <div
-                            className="nero-progress-fill nero-progress-hp"
-
-                            style={{
-                                width:
-                                    `${hpPercent}%`,
-                            }}
-                        />
-
-                    </div>
-
-
-                    <small>
-                        {
-                            hpPercent.toFixed(
-                                1
-                            )
-                        }
-                        %
-                    </small>
-
-                    {v4Stats ? <div className="nero-v41-metric-total" aria-label="Расчётный максимум здоровья с постоянными эффектами">
-                        <span>Итоговый макс. HP с бонусами</span>
-                        <strong>{formatNumber(v4Stats.hp)}</strong>
-                        {v4HpBreakdown ? <small>База {formatNumber(v4HpBreakdown.base)} · {v4HpBreakdown.flat >= 0 ? '+' : ''}{formatNumber(v4HpBreakdown.flat)} · {v4HpBreakdown.percent >= 0 ? '+' : ''}{formatNumber(v4HpBreakdown.percent)}%</small> : null}
-                    </div> : null}
-
-                </article>
-
-
-                <article className="nero-metric-card nero-metric-mana">
-
-                    <div className="nero-metric-top">
-
-                        <span>
-                            ◆ Мана
-                        </span>
-
-                        <strong>
-                            {
-                                formatNumber(
-                                    cabinetMana,
-                                    0
-                                )
-                            }{' '}
-                            /{' '}
-                            {
-                                formatNumber(
-                                    cabinetManaStat.max,
-                                    0
-                                )
-                            }
-                        </strong>
-
-                    </div>
-
-
-                    <div className="nero-progress-track">
-
-                        <div
-                            className="nero-progress-fill nero-progress-mana"
-
-                            style={{
-                                width:
-                                    `${manaPercent}%`,
-                            }}
-                        />
-
-                    </div>
-
-
-                    <small>
-                        {
-                            manaPercent.toFixed(
-                                1
-                            )
-                        }
-                        %
-                    </small>
-
-                    {v4Stats ? <div className="nero-v41-metric-total" aria-label="Расчётный максимум маны с постоянными эффектами">
-                        <span>Итоговый макс. MP с бонусами</span>
-                        <strong>{formatNumber(v4Stats.mp)}</strong>
-                        {v4MpBreakdown ? <small>База {formatNumber(v4MpBreakdown.base)} · {v4MpBreakdown.flat >= 0 ? '+' : ''}{formatNumber(v4MpBreakdown.flat)} · {v4MpBreakdown.percent >= 0 ? '+' : ''}{formatNumber(v4MpBreakdown.percent)}%</small> : null}
-                    </div> : null}
-
-                </article>
-
-
-                <article className="nero-metric-card nero-metric-exp">
-
-                    <div className="nero-metric-top">
-
-                        <span>
-                            ✦ Опыт
-                        </span>
-
-                        <strong>
-                            {
-                                formatNumber(
-                                    cabinetLevel.experience,
-                                    0
-                                )
-                            }
-                        </strong>
-
-                    </div>
-
-
-                    <div className="nero-progress-track">
-
-                        <div
-                            className="nero-progress-fill nero-progress-exp"
-
-                            style={{
-                                width:
-                                    `${cabinetLevel.progress}%`,
-                            }}
-                        />
-
-                    </div>
-
-
-                    <small>
-                        {
-                            cabinetLevel.progress.toFixed(
-                                2
-                            )
-                        }
-                        %
-                    </small>
-
-                </article>
-
-
-                <article className="nero-metric-card nero-metric-exp">
-
-                    <div className="nero-metric-top">
-
-                        <span>
-                            ★ Баллы прокачки
-                        </span>
-
-                        <strong>
-                            {
-                                formatNumber(
-                                    cabinetFast?.upgradePoints ?? data.upgradePoints,
-                                    0
-                                )
-                            }
-                        </strong>
-
-                    </div>
-
-                    <small>
-                        Доступно для развития персонажа
-                    </small>
-
-                </article>
-
-            </section>
-
-
-            {v4Stats ? (
-                <section className="nero-panel nero-v41-total-panel">
-                    <SectionTitle eyebrow="ИТОГОВЫЕ ПОКАЗАТЕЛИ" title="Характеристики с бонусами" meta="Класс + раса + особенности" />
-                    <p className="nero-v4-note">Здесь показана сумма базовых значений и всех постоянных модификаторов. Временные и условные бонусы учитываются отдельно.</p>
-                    <div className="nero-v41-breakdown" aria-label="Расчёт характеристик с эффектами">
-                        {EFFECT_STATS_V4.map(([key, label]) => {
-                            const info = data.effectiveStatsV4?.breakdown?.[key];
-                            return <div className="nero-v41-stat" key={key}>
-                                <span>{label}</span><strong>{formatNumber(v4Stats[key])}</strong>
-                                {info ? <small>База {formatNumber(info.base)} · {info.flat >= 0 ? '+' : ''}{formatNumber(info.flat)} · {info.percent >= 0 ? '+' : ''}{formatNumber(info.percent)}%</small> : null}
-                            </div>;
-                        })}
-                    </div>
-                    <p className="nero-v4-note">Текущие HP/MP и их шкалы остаются фактическими значениями Google. Итоговый максимум HP/MP пока только рассчитан и не увеличивает доступный ресурс в бою.</p>
-                </section>
-            ) : null}
-
-
-            {/* =========================
-                ПЧК
-                ========================= */}
-
-            <section className="nero-panel">
-
-                <SectionTitle
-                    eyebrow="МАГИЧЕСКАЯ ПОДГОТОВКА"
-
-                    title="ПЧК"
-
-                    meta="Покров · Чувство · Контроль"
-                />
-
-                <PchkTriangle
-                    data={
-                        pchk
-                    }
-                />
-
-            </section>
-
-
-            {/* =========================
-                БОЕВАЯ СИСТЕМА
-                ========================= */}
-
-            <section className="nero-panel">
-
-                <SectionTitle
-                    eyebrow="БОЕВАЯ СИСТЕМА"
-
-                    title="Боевые показатели"
-                />
-                {v4Stats ? <p className="nero-v4-note">Значения с учётом постоянных бонусов расы и особенностей. Радар пока показывает базовые значения из Google.</p> : null}
-
-
-                <div className="nero-battle-layout">
-
-                    <BattleRadar
-                        points={
-                            data.battleRadar ??
-                            []
-                        }
-                    />
-
-
-                    <div className="nero-battle-grid">
-
-                        <BattleCard
-                            icon="💥"
-                            label="Атака заклинанием"
-                            value={
-                                v4Battle.attack
-                            }
-                        />
-
-                        <BattleCard
-                            icon="🛡️"
-                            label="Защита заклинанием"
-                            value={
-                                v4Battle.defense
-                            }
-                        />
-
-                        <BattleCard
-                            icon="💉"
-                            label="Лечение"
-                            value={
-                                v4Battle.healing
-                            }
-                        />
-
-                        <BattleCard
-                            icon="✔️"
-                            label="Баф"
-                            value={
-                                v4Battle.buff
-                            }
-                        />
-
-                        <BattleCard
-                            icon="❌"
-                            label="Дебаф"
-                            value={
-                                v4Battle.debuff
-                            }
-                        />
-
-                        <BattleCard
-                            icon="🧪"
-                            label="Зелья"
-                            value={
-                                v4Battle.potions
-                            }
-                        />
-
-                        <BattleCard
-                            icon="🐲"
-                            label="Призыв"
-                            value={
-                                v4Battle.summon
-                            }
-                        />
-
-                        <BattleCard
-                            icon="🏃"
-                            label="Перемещение"
-                            value={
-                                v4Battle.movement
-                            }
-                        />
-
-                        <BattleCard
-                            icon="👣"
-                            label="Модификатор скорости"
-                            value={
-                                v4Battle.speedModifier
-                            }
-                        />
-
-                        <BattleCard
-                            icon="💪"
-                            label="Физическое воздействие"
-                            value={
-                                v4Battle.physical
-                            }
-                        />
-
-                        <BattleCard
-                            icon="💫"
-                            label="Прочее"
-                            value={
-                                v4Battle.other
-                            }
-                        />
-
-                    </div>
-
-                </div>
-
-            </section>
-
-
-            {/* =========================
-                КЛАССОВЫЕ НАВЫКИ
-                ========================= */}
-
-            <section className="nero-panel">
-
-                <SectionTitle
-                    eyebrow="КЛАССОВОЕ РАЗВИТИЕ"
-
-                    title="Навыки класса"
-
-                    meta={
-                        `Открыто: ${unlockedClassSkills.length}`
-                    }
-                />
-
-
-                <div className="nero-skill-grid">
-
-                    {
-                        unlockedClassSkills.map(
-                            skill => (
-                                <article
-                                    className="nero-skill-card"
-
-                                    key={
-                                        skill.name
-                                    }
-                                >
-
-                                    <div className="nero-skill-top">
-
-                                        <span>
-                                            Ур.{' '}
-                                            {
-                                                skill.unlockLevel
-                                            }
-                                        </span>
-
-                                        <span className="nero-status-good">
-                                            ✓ Открыто
-                                        </span>
-
-                                    </div>
-
-
-                                    <h3>
-                                        {
-                                            skill.name
-                                        }
-                                    </h3>
-
-                                    <p>
-                                        {
-                                            skill.description
-                                        }
-                                    </p>
-
-                                </article>
-                            )
-                        )
-                    }
-
-                </div>
-
-
-                {
-                    nextClassSkill
-                        ? (
-                            <article className="nero-next-card">
-
-                                <div className="nero-next-copy">
-
-                                    <div>
-
-                                        <span className="nero-kicker">
-                                            СЛЕДУЮЩИЙ НАВЫК · УРОВЕНЬ{' '}
-                                            {
-                                                nextClassSkill.unlockLevel
-                                            }
-                                        </span>
-
-                                        <h3>
-                                            {
-                                                nextClassSkill.name
-                                            }
-                                        </h3>
-
-                                        <p>
-                                            {
-                                                nextClassSkill.description
-                                            }
-                                        </p>
-
-                                    </div>
-
-
-                                    <strong>
-                                        {
-                                            nextClassSkill.progress.toFixed(
-                                                2
-                                            )
-                                        }
-                                        %
-                                    </strong>
-
-                                </div>
-
-
-                                <div className="nero-progress-track">
-
-                                    <div
-                                        className="nero-progress-fill nero-progress-exp"
-
-                                        style={{
-                                            width:
-                                                `${nextClassSkill.progress}%`,
-                                        }}
-                                    />
-
-                                </div>
-
-                            </article>
-                        )
-                        : null
-                }
-
-            </section>
-
-
-            {data.effectsV4 ? (
+            <div className="sira-cabinet-content" hidden={cabinetTab !== 'stats'}>
                 <section className="nero-panel">
-                    <SectionTitle eyebrow="НАСЛЕДИЕ И ДАРЫ" title="Раса и особенности" meta={v4Sources?.length ?? 0} />
-                    <div className="nero-skill-grid">
-                        <article className="nero-skill-card">
-                            <div className="nero-skill-top"><span>Раса персонажа</span><span className="nero-status-good">V4</span></div>
-                            <h3>{data.effectsV4.race || 'Человек'}</h3>
-                            <p>Индивидуальные расовые эффекты и ограничения</p>
-                        </article>
-                        {(v4Sources || []).map((source) => <article className="nero-skill-card" key={source.id}>
-                            <div className="nero-skill-top">
-                                <span>{source.kind === 'race' ? 'Раса' : source.origin === 'book' ? 'Особенность книги' : 'Особенность'}</span>
-                                <span className="nero-status-good">{source.enabled ? '✓ Действует' : '○ Отключено'}</span>
-                            </div>
-                            <h3>{source.name}</h3>
-                            {source.description ? <p>{source.description}</p> : null}
-                            {source.effects.length ? <ul className="nero-v4-effects-list">
-                                {source.effects.map((effect) => <li key={effect.id}>
-                                    {effectsV4Text(effect)}{effect.description ? ` — ${effect.description}` : ''}
-                                </li>)}
-                            </ul> : null}
-                        </article>)}
+                    <SectionTitle eyebrow="" title="Боевые характеристики"/>
+                    <div className="nero-battle-layout sira-battle-layout">
+                        <BattleRadar points={radar}/>
+                        <div className="nero-battle-grid sira-stat-grid">
+                            {EFFECT_STATS_V4.filter(([key]) => key !== 'hp' && key !== 'mp').map(([key,label]) =>
+                                typeof statValues[key] === 'number' && Number.isFinite(statValues[key])
+                                    ? <BattleCard key={key} icon="" label={label} value={statValues[key] as number}/>
+                                    : <div key={key} className="nero-battle-card"><div className="nero-battle-label">{label}</div><strong>—</strong></div>)}
+                        </div>
                     </div>
-
+                    {adminView && data.effectiveStatsV4 ? <details className="sira-cabinet-details"><summary>Расчёт характеристик (администратор)</summary>
+                        <div className="sira-stat-breakdown">
+                            {EFFECT_STATS_V4.map(([key,label]) => {
+                                const info = data.effectiveStatsV4?.breakdown?.[key];
+                                return info ? <div key={key}><span>{label}</span><strong>{formatNumber(info.total)}</strong><small>База {formatNumber(info.base)} · {info.flat >= 0 ? '+' : ''}{formatNumber(info.flat)} · {info.percent >= 0 ? '+' : ''}{formatNumber(info.percent)}%</small></div> : null;
+                            })}
+                        </div>
+                    </details> : null}
                 </section>
-            ) : null}
+            </div>
 
-            {/* =========================
-                ОСОБЫЕ НАВЫКИ
-                ========================= */}
+            <div className="sira-cabinet-content" hidden={cabinetTab !== 'pchk'}>
+                <section className="nero-panel sira-pchk-panel">
+                    <SectionTitle eyebrow="" title="Покров · Чувство · Контроль"/>
+                    <PchkTriangle data={pchk}/>
+                </section>
+            </div>
 
-            {!data.effectsV4 ? (
-            <section className="nero-panel">
-
-                <SectionTitle
-                    eyebrow="ВНЕ КЛАССА"
-
-                    title="Особые навыки"
-
-                    meta={
-                        specialSkills.length
-                    }
-                />
-
-
-                {
-                    specialSkills.length >
-                        0
-                        ? (
-                            <div className="nero-skill-grid">
-
-                                {
-                                    specialSkills.map(
-                                        (
-                                            skill,
-                                            index
-                                        ) => (
-                                            <article
-                                                className="nero-skill-card"
-
-                                                key={
-                                                    `${skill.name}-${index}`
-                                                }
-                                            >
-
-                                                <div className="nero-skill-top">
-
-                                                    <span>
-                                                        Особый навык
-                                                    </span>
-
-                                                    <span className="nero-status-good">
-                                                        ✓ Получен
-                                                    </span>
-
-                                                </div>
-
-
-                                                <h3>
-                                                    {
-                                                        skill.name
-                                                    }
-                                                </h3>
-
-
-                                                {
-                                                    skill.description
-                                                        ? (
-                                                            <p>
-                                                                {
-                                                                    skill.description
-                                                                }
-                                                            </p>
-                                                        )
-                                                        : null
-                                                }
-
-                                            </article>
-                                        )
-                                    )
-                                }
-
-                            </div>
-                        )
-                        : (
-                            <div className="nero-empty">
-                                Особых навыков нет.
-                            </div>
-                        )
-                }
-
-            </section>
-            ) : null}
-
-
-            {/* =========================
-                ЗАКЛИНАНИЯ
-                ========================= */}
-
-            <section className="nero-panel">
-
-                <SectionTitle
-                    eyebrow="ГРИМУАР"
-
-                    title="Заклинания"
-
-                    meta={
-                        spells.length
-                    }
-                />
-
-
-                {invalidSpells.length > 0 ? (
-                    <div className="nero-spell-warning">
-                        <strong>⚠ Гримуар нужно подготовить к боевому калькулятору</strong>
-                        <span>
-                            {invalidSpells.length} {invalidSpells.length === 1 ? 'заклинание хранится' : 'заклинания хранятся'} в старом или неполном формате. Само заклинание не пропало — администратору нужно один раз подтвердить его боевые параметры.
-                        </span>
+            <div className="sira-cabinet-content" hidden={cabinetTab !== 'class'}>
+                <section className="nero-panel">
+                    <SectionTitle eyebrow="" title={classIdentity} meta={`Открыто ${unlockedCount} из ${projectedSkills.length}`}/>
+                    {data.classBaseFeature?.name ? <article className="nero-skill-card sira-base-feature">
+                        <div className="nero-skill-top"><span>Базовая особенность</span><span className="nero-status-good">Доступна</span></div>
+                        <h3>{data.classBaseFeature.name}</h3><p>{data.classBaseFeature.description}</p>
+                    </article> : null}
+                    {adminView && data.classPerksCatalog?.ready === false ? <p className="nero-spell-warning">Каталог класса недоступен. Отображаются сохранённые личные навыки.</p> : null}
+                    <div className="sira-skill-list">
+                        {projectedSkills.map(skill => <details className={`nero-skill-card sira-skill-detail ${skill.unlocked ? '' : 'sira-skill-locked'}`} key={skill.unlockLevel}>
+                            <summary><span className="sira-unlock-level">Ур. {skill.unlockLevel}</span><strong>{skill.name}</strong><span className="sira-skill-state">{skill.unlocked ? '✓ Открыто' : skill === nextSkill ? `${formatNumber(skill.progress)}%` : 'Закрыто'}</span></summary>
+                            <p>{skill.description || 'Описание не указано.'}</p>
+                        </details>)}
+                        {!projectedSkills.length ? <div className="nero-empty">Навыки не найдены.</div> : null}
                     </div>
-                ) : null}
-
-                {!adminView ? (
-                    <PlayerSpellDevelopment
-                        characterId={characterId}
-                        className={data.character.className}
-                        spells={spells}
-                        initialUpgradePoints={cabinetFast?.upgradePoints ?? data.upgradePoints}
-                        onRefreshCabinet={() =>
-                            setRefreshVersion(
-                                current => current + 1
-                            )
-                        }
-                    />
-                ) : null}
-
-                {
-                    spells.length >
-                        0
-                        ? (
-                            <div className="nero-skill-grid">
-                                {spells.map((spell, index) => {
-                                    const canonical =
-                                        Number(spell.schemaVersion) === SPELL_SCHEMA_VERSION &&
-                                        Boolean(spell.powerType && spell.form && spell.target && spell.durationMode);
-
-                                    return (
-                                        <article
-                                            className={`nero-skill-card nero-spell-card-modern ${spell.valid === false ? 'needs-fix' : ''}`}
-                                            key={`${spell.name}-${index}`}
-                                        >
-                                            <div className="nero-skill-top">
-                                                <span>✦ Заклинание</span>
-                                                {spell.valid === false ? (
-                                                    <b className="nero-spell-status warning">Нужно исправить</b>
-                                                ) : canonical ? (
-                                                    <b className="nero-spell-status ready">Готово к бою</b>
-                                                ) : null}
-                                            </div>
-
-                                            <h3>{spell.name}</h3>
-
-                                            {canonical ? (
-                                                <div className="nero-spell-meta">
-                                                    <span>{spell.powerType}</span>
-                                                    {spellSpatialLabels(spell as CanonicalSpell).map((label) => <span key={label}>{label}</span>)}
-                                                    <span>{spellDurationLabel(spell as CanonicalSpell)}</span>
-                                                </div>
-                                            ) : null}
-
-                                            <p>{spell.description || spell.effect || 'Описание не указано.'}</p>
-
-                                            {canonical ? (
-                                                <small className="nero-spell-calculation">
-                                                    {spellCalculationLabel(spell as CanonicalSpell)} · мана по классу
-                                                </small>
-                                            ) : null}
-
-                                            {spell.valid === false && Array.isArray(spell.issues) && spell.issues.length > 0 ? (
-                                                <div className="nero-spell-issues">
-                                                    {spell.issues.slice(0, 3).map((issue) => (
-                                                        <span key={`${issue.field}-${issue.message}`}>{issue.message}</span>
-                                                    ))}
-                                                </div>
-                                            ) : null}
-                                        </article>
-                                    );
-                                })}
-                            </div>
-                        )
-                        : (
-                            <div className="nero-empty">
-                                Заклинания не найдены.
-                            </div>
-                        )
-                }
-
-            </section>
-
-
-            {/* =========================
-                ЭКИПИРОВКА
-                ========================= */}
-
-            <section className="nero-panel">
-
-                <SectionTitle
-                    eyebrow="СНАРЯЖЕНИЕ"
-
-                    title="Экипировка"
-                />
-
-
-                <div className="nero-inventory-grid">
-
-                    <InventoryCategory
-                        icon="🎩"
-
-                        title="Голова и шея"
-
-                        items={
-                            inventory.equipment.headNeck
-                        }
-                    />
-
-
-                    <InventoryCategory
-                        icon="👕"
-
-                        title="Торс"
-
-                        items={
-                            inventory.equipment.torso
-                        }
-                    />
-
-
-                    <InventoryCategory
-                        icon="🧤"
-
-                        title="Плечи и руки"
-
-                        items={
-                            inventory.equipment.shouldersArms
-                        }
-                    />
-
-
-                    <InventoryCategory
-                        icon="🪢"
-
-                        title="Пояс"
-
-                        items={
-                            inventory.equipment.belt
-                        }
-                    />
-
-
-                    <InventoryCategory
-                        icon="🧥"
-
-                        title="Спина"
-
-                        items={
-                            inventory.equipment.back
-                        }
-                    />
-
-
-                    <InventoryCategory
-                        icon="🥾"
-
-                        title="Ноги и обувь"
-
-                        items={
-                            inventory.equipment.legsShoes
-                        }
-                    />
-
-                </div>
-
-            </section>
-
-
-            {/* =========================
-                ХРАНИЛИЩЕ
-                ========================= */}
-
-            <section className="nero-panel">
-
-                <SectionTitle
-                    eyebrow="ИНВЕНТАРЬ"
-
-                    title="Хранилище"
-                />
-
-
-                <div className="nero-inventory-grid nero-inventory-grid-4">
-
-                    <InventoryCategory
-                        icon="🧪"
-
-                        title="Зелья"
-
-                        items={
-                            inventory.storage.potions
-                        }
-                    />
-
-
-                    <InventoryCategory
-                        icon="📿"
-
-                        title="Амулеты"
-
-                        items={
-                            inventory.storage.amulets
-                        }
-                    />
-
-
-                    <InventoryCategory
-                        icon="📜"
-
-                        title="Ценные бумаги"
-
-                        items={
-                            inventory.storage.securities
-                        }
-                    />
-
-
-                    <InventoryCategory
-                        icon="🎒"
-
-                        title="Всякая всячина"
-
-                        items={
-                            inventory.storage.miscellaneous
-                        }
-                    />
-
-                </div>
-
-            </section>
-
-
-            {/* =========================
-                ФИНАНСЫ
-                ========================= */}
-
-            <section className="nero-panel">
-
-                <SectionTitle
-                    eyebrow="КАЗНА"
-
-                    title="Финансы"
-
-                    meta="Общий реестр"
-                />
-
-
-                <div className="nero-money-grid">
-
-                    <MoneyCard
-                        label="💰 Текущие юли"
-
-                        value={
-                            data.money.juli
-                        }
-                    />
-
-
-                    <MoneyCard
-                        label="🪙 Зарплата"
-
-                        value={
-                            data.money.salary
-                        }
-                    />
-
-
-                    <MoneyCard
-                        label="📈 Доп. доход"
-
-                        value={
-                            data.money.extraIncome
-                        }
-
-                        prefix="+"
-                    />
-
-
-                    <MoneyCard
-                        label="📉 Доп. расходы"
-
-                        value={
-                            data.money.extraExpenses
-                        }
-
-                        prefix="−"
-                    />
-
-
-                    <MoneyCard
-                        label="⚖️ Баланс"
-
-                        value={
-                            data.money.balance
-                        }
-
-                        prefix={
-                            data.money.balance >
-                                0
-                                ? '+'
-                                : ''
-                        }
-                    />
-
-
-                    <MoneyCard
-                        label="🏦 Накопления"
-
-                        value={
-                            data.money.savings
-                        }
-                    />
-
-                </div>
-
-            </section>
-
-
-            <footer className="nero-footer">
-                ГосМАГ-услуги · личное дело синхронизируется с игровыми реестрами
-            </footer>
-
+                </section>
+            </div>
+
+            <div className="sira-cabinet-content" hidden={cabinetTab !== 'heritage'}>
+                <section className="nero-panel">
+                    <SectionTitle eyebrow="" title="Раса и особенности"/>
+                    {data.effectsV4 ? <>
+                        <h3 className="sira-subhead">{race}</h3>
+                        {raceSources.length ? raceSources.map(renderSource) : <p className="sira-muted">Расовые способности не указаны.</p>}
+                        <h3 className="sira-subhead">Индивидуальные особенности</h3>
+                        {features.length ? <div className="nero-skill-grid">{features.map(renderSource)}</div> : <p className="sira-muted">Нет индивидуальных особенностей.</p>}
+                    </> : specialSkills.length ? <div className="nero-skill-grid">{specialSkills.map((skill,index) => <article className="nero-skill-card" key={`${skill.name}-${index}`}><h3>{skill.name}</h3><p>{skill.description}</p></article>)}</div> : <p className="sira-muted">Особых навыков нет.</p>}
+                </section>
+            </div>
+
+            <div className="sira-cabinet-content" hidden={cabinetTab !== 'grimoire'}>
+                <section className="nero-panel">
+                    <SectionTitle eyebrow="" title="Заклинания" meta={spells.length}/>
+                    {adminView && invalidSpells.length > 0 ? <div className="nero-spell-warning"><strong>Проверка заклинаний</strong><span>Требуют уточнения параметров: {invalidSpells.length}.</span></div> : null}
+                    <div className="sira-skill-list">
+                        {spells.map((spell,index) => {
+                            const canonical = Number(spell.schemaVersion) === SPELL_SCHEMA_VERSION && Boolean(spell.powerType && spell.form && spell.target && spell.durationMode);
+                            return <details key={`${spell.name}-${index}`} className={`nero-skill-card sira-skill-detail nero-spell-card-modern ${adminView && spell.valid === false ? 'needs-fix' : ''}`}>
+                                <summary><strong>{spell.name}</strong>{canonical ? <span className="sira-skill-state">{spell.powerType}</span> : null}</summary>
+                                {canonical ? <div className="nero-spell-meta"><span>{spell.powerType}</span>{spellSpatialLabels(spell as CanonicalSpell).map(label => <span key={label}>{label}</span>)}<span>{spellDurationLabel(spell as CanonicalSpell)}</span></div> : null}
+                                <p>{spell.description || spell.effect || 'Описание не указано.'}</p>
+                                {canonical ? <small className="nero-spell-calculation">{spellCalculationLabel(spell as CanonicalSpell)} · мана по классу</small> : null}
+                                {adminView && spell.valid === false && Array.isArray(spell.issues) && spell.issues.length ? <div className="nero-spell-issues">{spell.issues.map(issue => <span key={`${issue.field}-${issue.message}`}>{issue.message}</span>)}</div> : null}
+                            </details>;
+                        })}
+                        {!spells.length ? <div className="nero-empty">Заклинания не найдены.</div> : null}
+                    </div>
+                </section>
+                {!adminView ? <PlayerSpellDevelopment characterId={characterId} className={data.character.className} spells={spells}
+                    initialUpgradePoints={cabinetFast?.upgradePoints ?? data.upgradePoints} onRefreshCabinet={() => setRefreshVersion(current => current+1)}/> : null}
+            </div>
+
+            <div className="sira-cabinet-content" hidden={cabinetTab !== 'inventory'}>
+                <section className="nero-panel">
+                    <SectionTitle eyebrow="" title="Экипировка"/>
+                    <div className="nero-inventory-grid">
+                        <InventoryCategory icon="🎩" title="Голова и шея" items={inventory.equipment.headNeck}/>
+                        <InventoryCategory icon="👕" title="Торс" items={inventory.equipment.torso}/>
+                        <InventoryCategory icon="🧤" title="Плечи и руки" items={inventory.equipment.shouldersArms}/>
+                        <InventoryCategory icon="🪢" title="Пояс" items={inventory.equipment.belt}/>
+                        <InventoryCategory icon="🧥" title="Спина" items={inventory.equipment.back}/>
+                        <InventoryCategory icon="🥾" title="Ноги и обувь" items={inventory.equipment.legsShoes}/>
+                    </div>
+                </section>
+                <section className="nero-panel">
+                    <SectionTitle eyebrow="" title="Хранилище"/>
+                    <div className="nero-inventory-grid nero-inventory-grid-4">
+                        <InventoryCategory icon="🧪" title="Зелья" items={inventory.storage.potions}/>
+                        <InventoryCategory icon="📿" title="Амулеты" items={inventory.storage.amulets}/>
+                        <InventoryCategory icon="📜" title="Ценные бумаги" items={inventory.storage.securities}/>
+                        <InventoryCategory icon="🎒" title="Всякая всячина" items={inventory.storage.miscellaneous}/>
+                    </div>
+                </section>
+            </div>
+
+            <div className="sira-cabinet-content" hidden={cabinetTab !== 'finance'}>
+                <section className="nero-panel">
+                    <SectionTitle eyebrow="" title="Финансы"/>
+                    <div className="nero-money-grid">
+                        <MoneyCard label="💰 Текущие юли" value={data.money.juli}/>
+                        <MoneyCard label="🪙 Зарплата" value={data.money.salary}/>
+                        <MoneyCard label="📈 Доп. доход" value={data.money.extraIncome} prefix="+"/>
+                        <MoneyCard label="📉 Доп. расходы" value={data.money.extraExpenses} prefix="−"/>
+                        <MoneyCard label="⚖️ Баланс" value={data.money.balance} prefix={data.money.balance > 0 ? '+' : ''}/>
+                        <MoneyCard label="🏦 Накопления" value={data.money.savings}/>
+                    </div>
+                </section>
+            </div>
         </main>
     );
 }
