@@ -13,3 +13,11 @@
 .star-bank-v48 .bank48-evening details{font-size:13px;min-width:0;color:var(--bank-text)}.star-bank-v48 .bank48-evening summary{cursor:pointer;color:var(--bank-muted)}
 .star-bank-v48 .bank48-evening pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;max-height:300px;overflow:auto;padding:10px;background:var(--bank-panel);border-radius:8px}
 @media(max-width:600px){.star-bank-v48 .bank48-evening-row{grid-template-columns:minmax(0,1fr) auto;gap:8px}.star-bank-v48 .bank48-evening-row>div:nth-child(2){grid-column:1/-1;grid-row:2}.star-bank-v48 .bank48-evening-sum{grid-column:2;grid-row:1}}
+
+/* Layout-only polish: keep the inbox compact and reachable above manual operations. */
+.star-bank-v48 .bank48-evening-head{flex-wrap:wrap;margin-bottom:8px}
+.star-bank-v48 .bank48-evening-actions{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.star-bank-v48 .bank48-evening-meta{margin:8px 0 0;line-height:1.45}
+.star-bank-v48 .bank48-evening-note{margin-top:8px}
+.star-bank-v48 #bank48-evening-content[hidden]{display:none!important}
+@media(max-width:600px){.star-bank-v48 .bank48-evening-actions{width:100%}.star-bank-v48 .bank48-evening-actions>button{flex:1;min-width:0}}

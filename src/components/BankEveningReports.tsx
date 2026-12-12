@@ -10,6 +10,7 @@ async function call(body?:object,offset=0){const response=await fetch(body?API:`
 export default function BankEveningReports({accounts}:{accounts:Account[]}){
   const [data,setData]=useState<Inbox|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[offset,setOffset]=useState(0);
   const [choices,setChoices]=useState<Record<string,string>>({}),[checks,setChecks]=useState<Record<number,boolean>>({});
+  const [expanded,setExpanded]=useState(true);
   const lock=useRef(false),seq=useRef(0);
   const load=useCallback(async(page=0)=>{const ticket=++seq.current;try{const next=await call(undefined,page) as Inbox;if(ticket!==seq.current)return;setData(next);setOffset(page);setError('');setChecks({});setChoices({});}catch(e){if(ticket===seq.current){setError(e instanceof Error?e.message:String(e));setData(null);}}},[]);
   useEffect(()=>{void load();return()=>{seq.current++;};},[load]);
@@ -22,14 +23,16 @@ export default function BankEveningReports({accounts}:{accounts:Account[]}){
   }catch(e){issue=(e instanceof Error?e.message:String(e))+' Проверьте обновлённый список. Не начисляйте повторно вручную.';}
     finally{await load(offset);if(issue)setError(issue);lock.current=false;setBusy(false);}}
   return <section className="bank48-panel bank48-evening" aria-label="Вечерние начисления">
-    <div className="bank48-panel-head"><h2>Вечерние начисления</h2><button className="star-bank-secondary-button" type="button" disabled={busy} onClick={()=>void load(offset)}>Обновить</button></div>
+    <div className="bank48-panel-head bank48-evening-head"><h2>Вечерние начисления</h2><div className="bank48-evening-actions"><button className="star-bank-secondary-button" type="button" disabled={busy} onClick={()=>void load(offset)}>Обновить</button><button className="star-bank-secondary-button" type="button" aria-expanded={expanded} aria-controls="bank48-evening-content" onClick={()=>setExpanded(old=>!old)}>{expanded?'Свернуть':'Развернуть'}</button></div></div>
+    {!expanded&&data&&<p className="bank48-evening-meta">{data.reports.length?`Публикаций на странице: ${data.reports.length}`:'Нет публикаций на этой странице'}{!data.paymentsEnabled?' · Режим проверки':''}{!data.mappingFresh?' · Привязки требуют обновления':''}</p>}
     {error&&<p role="alert" className="bank48-result bank48-evening-error">{error}</p>}
+    <div id="bank48-evening-content" hidden={!expanded}>
     {!data&&!error&&<p className="bank48-hint">Загрузка публикаций…</p>}
     {data&&<>
       {!data.paymentsEnabled&&<p className="bank48-evening-note">Режим проверки: распознавание работает, начисления отключены.</p>}
       {!data.mappingFresh&&<p className="bank48-evening-note">Привязки ВК отсутствуют или устарели. Требуется обновление из Google Таблицы.</p>}
       {data.mappingFresh&&<p className="bank48-evening-meta">Привязки обновлены: {new Date(data.mappingObservedAt!).toLocaleString('ru-RU')}</p>}
-      {!data.reports.length&&<p className="bank48-evening-meta">На этой странице нет публикаций со всеми тремя тегами.</p>}
+      {!data.reports.length&&<p className="bank48-evening-meta">Нет публикаций со всеми тремя тегами на этой странице.</p>}
       {data.reports.map(r=>{const ids=r.awards.map(a=>selected(r,a)),complete=r.approved&&r.awards.every(a=>a.paid),valid=ids.every(Boolean)&&new Set(ids).size===ids.length;return <article className="bank48-evening-post" key={r.postId}>
         <header><div><a href={r.url} target="_blank" rel="noreferrer">Публикация №{r.postId} ↗</a><small>{new Date(r.postedAt*1000).toLocaleString('ru-RU')}</small></div><strong>{stars(r.total)}</strong></header>
         {!r.ready&&<p className="bank48-evening-note">Требуется ручная проверка текста. Выплаты по этому посту заблокированы.</p>}
@@ -45,7 +48,8 @@ export default function BankEveningReports({accounts}:{accounts:Account[]}){
           {data.paymentsEnabled&&<button type="button" className="bank48-submit" disabled={busy||!r.ready||r.historyWarning||(!r.approved&&(!valid||!data.mappingFresh||!checks[r.postId]))} onClick={()=>void run(r)}>{busy?'Выполнение…':r.approved?'Продолжить оставшиеся выплаты':'Подтвердить и начислить'}</button>}
         </>}
       </article>;})}
-      <div className="bank48-pagination"><button type="button" className="star-bank-secondary-button" disabled={busy||offset===0} onClick={()=>void load(Math.max(0,offset-5))}>← Новее</button><button type="button" className="star-bank-secondary-button" disabled={busy||!data.hasMore} onClick={()=>void load(offset+5)}>Старее →</button></div>
+      {(offset>0||data.hasMore)&&<div className="bank48-pagination"><button type="button" className="star-bank-secondary-button" disabled={busy||offset===0} onClick={()=>void load(Math.max(0,offset-5))}>← Новее</button><button type="button" className="star-bank-secondary-button" disabled={busy||!data.hasMore} onClick={()=>void load(offset+5)}>Старее →</button></div>}
     </>}
+    </div>
   </section>;
 }

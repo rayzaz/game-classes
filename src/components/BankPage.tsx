@@ -153,6 +153,7 @@ export default function BankPage({onBack}: Props) {
             {mine ? <section className="bank48-own bank48-own-compact" aria-label="Ваш счёт">
               <div className="bank48-own-copy"><span>Ваш баланс · {mine.name}</span><strong>{formatStars(mine.stars)}</strong></div>
             </section> : null}
+            <BankEveningReports accounts={accounts}/>
             <div className="bank48-workspace">
               <section className="bank48-panel bank48-accounts" aria-label="Счета звёзд">
                 <div className="bank48-panel-head"><h2>Счета <span className="bank48-count">{totalCount}</span></h2>
@@ -193,7 +194,6 @@ export default function BankPage({onBack}: Props) {
                 {actionMessage ? <p className="bank48-result" role="status">{actionMessage}</p> : null}
               </section>
             </div>
-            <BankEveningReports accounts={accounts}/>
           </>
         ) : null}
       </div>
