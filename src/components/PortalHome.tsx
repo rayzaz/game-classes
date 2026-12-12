@@ -5,6 +5,7 @@ import WorldCalendarBadge from './WorldCalendarBadge';
 import PushNotificationsCard from './PushNotificationsCard';
 
 import './portal-home.css';
+import './portal-finance-v49.css';
 
 
 type Props = {
@@ -204,6 +205,25 @@ export default function PortalHome({
             <h2>Ваше пространство</h2>
           </div>
 
+          {(onOpenBank || (user.role === 'admin' && onOpenShop)) ? (
+            <nav className="portal-home-finance" aria-label="Финансы">
+              {onOpenBank ? (
+                <button type="button" className="portal-home-card portal-home-finance-card" onClick={onOpenBank}>
+                  <HomeIcon>★</HomeIcon>
+                  <strong>Банк звёзд</strong>
+                  <span className="portal-home-card-arrow" aria-hidden>↗</span>
+                </button>
+              ) : null}
+              {user.role === 'admin' && onOpenShop ? (
+                <button type="button" className="portal-home-card portal-home-finance-card" onClick={onOpenShop}>
+                  <HomeIcon>✦</HomeIcon>
+                  <strong>Магазин звёзд</strong>
+                  <span className="portal-home-card-arrow" aria-hidden>↗</span>
+                </button>
+              ) : null}
+            </nav>
+          ) : null}
+
           <div className="portal-home-card-grid">
             {hasCharacter ? (
               <button
@@ -293,31 +313,6 @@ export default function PortalHome({
 
               <span className="portal-home-card-arrow" aria-hidden>↗</span>
             </button>
-
-            <button
-              type="button"
-              className="portal-home-card portal-home-card-bank"
-              onClick={onOpenBank}
-            >
-              <HomeIcon>★</HomeIcon>
-
-              <span className="portal-home-card-copy">
-                <strong>Банк звёзд</strong>
-                <span>
-                  Сбережения, покупки и операции банкира.
-                </span>
-              </span>
-
-              <span className="portal-home-card-arrow" aria-hidden>↗</span>
-            </button>
-
-            {user.role === 'admin' && onOpenShop ? (
-              <button type="button" className="portal-home-card portal-home-card-bank" onClick={onOpenShop}>
-                <HomeIcon>✦</HomeIcon>
-                <span className="portal-home-card-copy"><strong>Магазин звёзд</strong><span>Предварительный просмотр каталога и корзины.</span></span>
-                <span className="portal-home-card-arrow" aria-hidden>↗</span>
-              </button>
-            ) : null}
 
             {user.permissions?.canManageEvents ? (
               <button

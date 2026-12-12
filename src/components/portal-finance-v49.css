@@ -1,0 +1,56 @@
+/* Compact financial navigation; shared hover and theme with portal cards. */
+.portal-home-finance {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+  margin: 0 0 12px;
+}
+.portal-home-card.portal-home-finance-card {
+  grid-column: auto;
+  min-width: 0;
+  min-height: 64px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  opacity: 1;
+}
+.portal-home-finance-card .portal-home-card-icon {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+}
+.portal-home-finance-card > strong {
+  min-width: 0;
+  flex: 1;
+  font-size: 15px;
+  line-height: 1.3;
+  color: var(--home-text);
+}
+.portal-home-finance-card .portal-home-card-arrow {
+  position: static;
+  flex: 0 0 auto;
+}
+.portal-home-card.portal-home-finance-card:focus-visible {
+  outline: 2px solid var(--home-accent);
+  outline-offset: 2px;
+  background: var(--home-panel-strong);
+  border-color: var(--home-border-strong);
+}
+@media (max-width: 480px) {
+  .portal-home-finance {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+    gap: 8px;
+  }
+  .portal-home-card.portal-home-finance-card { padding: 10px; gap: 8px; min-height: 56px; }
+  .portal-home-finance-card .portal-home-card-icon { flex-basis: 30px; width: 30px; height: 30px; }
+  .portal-home-finance-card > strong { font-size: 13px; }
+  .portal-home-finance-card .portal-home-card-arrow { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .portal-home-card.portal-home-finance-card { transition: none; }
+  .portal-home-card.portal-home-finance-card:hover { transform: none; }
+}
