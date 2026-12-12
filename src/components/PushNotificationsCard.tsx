@@ -126,13 +126,11 @@ export default function PushNotificationsCard() {
       let cancelled = false;
 
       void refresh()
-        .catch(error => {
+        .catch(() => {
           if (!cancelled) {
             setStatus('off');
             setMessage(
-              error instanceof Error
-                ? error.message
-                : String(error)
+              'Не удалось проверить уведомления. Попробуйте позже.'
             );
           }
         });
@@ -163,13 +161,11 @@ export default function PushNotificationsCard() {
         }
 
         if (status === 'unsupported') {
-          return 'Этот браузер не поддерживает Web Push.';
+          return 'На этом устройстве уведомления недоступны.';
         }
 
         if (status === 'server-off') {
-          return nativeAndroid
-            ? 'Приложение готово, но на Netlify ещё не настроен Firebase Cloud Messaging.'
-            : 'Код готов, но на Netlify ещё не добавлены VAPID-ключи.';
+          return 'Уведомления пока недоступны.';
         }
 
         if (status === 'loading') {
@@ -224,11 +220,9 @@ export default function PushNotificationsCard() {
           'Уведомления включены.'
         );
       }
-    } catch (error) {
+    } catch {
       setMessage(
-        error instanceof Error
-          ? error.message
-          : String(error)
+        'Не удалось выполнить действие. Попробуйте позже.'
       );
     } finally {
       setBusy(false);
@@ -254,17 +248,17 @@ export default function PushNotificationsCard() {
           ? 'Тестовое уведомление отправлено.'
           : 'Подписка найдена, но уведомление не было доставлено. Проверьте настройки устройства.'
       );
-    } catch (error) {
+    } catch {
       setMessage(
-        error instanceof Error
-          ? error.message
-          : String(error)
+        'Не удалось выполнить действие. Попробуйте позже.'
       );
     } finally {
       setBusy(false);
     }
   }
 
+
+  if (status === 'server-off' || status === 'loading') return null;
 
   return (
     <section className="portal-push-card">
