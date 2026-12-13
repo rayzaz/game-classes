@@ -1,3 +1,4 @@
+import {isLotta,isPilotEvent,isPilotArtifact,pilotGas,pilotItems,pilotAutoItems} from './_shared/_lotta-equipment-v49.mjs';
 import {
   getStore,
 } from '@netlify/blobs';
@@ -267,7 +268,7 @@ export default async function (
       }
     );
 
-    const selections = Array.from(
+    let selections = Array.from(
       selectionById.values()
     );
 
@@ -301,6 +302,7 @@ export default async function (
         }
       );
 
+    if (event && isPilotEvent(event) && !isLotta(characterId)) return json({ok:false,error:'Тестовый ивент доступен только Лотте'},403);
     if (!event) {
       return json(
         {
@@ -326,6 +328,10 @@ export default async function (
         },
         409
       );
+    }
+
+    if (isLotta(characterId) && isPilotEvent(event) && event.status !== 'published') {
+      return json({ok:false,error:'Экипировка тестового ивента уже зафиксирована.'},409);
     }
 
     const eventId =
@@ -378,18 +384,14 @@ export default async function (
       Получаем живой инвентарь из Google и сохраняем только
       descriptor тех экземпляров, которые реально существуют сейчас.
     */
-    const characterData =
-      await loadCharacterData(
-        characterId
-      );
-
+    const sourceItems = isLotta(characterId)
+      ? pilotItems((await pilotGas()).eventItems,event)
+      : (await loadCharacterData(characterId))?.eventInventoryItems;
     const liveItems =
       Array.isArray(
-        characterData
-          ?.eventInventoryItems
+        sourceItems
       )
-        ? characterData
-            .eventInventoryItems
+        ? sourceItems
             .map(
               asLoadoutItem
             )
@@ -406,6 +408,13 @@ export default async function (
         )
       );
 
+    if(isLotta(characterId)&&isPilotEvent(event)){
+      const oldPilotIds=new Set(allLoadoutItems(signup.loadout).filter(isPilotArtifact).map(i=>i.id));
+      const auto=pilotAutoItems(liveItems,event);
+      const autoIds=new Set(auto.map(i=>i.id));
+      selections=selections.filter(i=>!oldPilotIds.has(i.id)&&!autoIds.has(i.id));
+      selections.push(...auto.map(i=>({id:i.id,quantity:1})));
+    }
     const missing =
       selections
         .map(

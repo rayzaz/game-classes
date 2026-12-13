@@ -1,3 +1,4 @@
+import {isLotta,isPilotEvent,isPilotArtifact,pilotGas,pilotItems,pilotAutoItems} from './_shared/_lotta-equipment-v49.mjs';
 import {
   getStore,
 } from '@netlify/blobs';
@@ -267,6 +268,7 @@ export default async function (
       );
 
 
+    if (event && isPilotEvent(event) && !isLotta(characterId)) return json({ok:false,error:'Тестовый ивент доступен только Лотте'},403);
     if (!event) {
 
       return json(
@@ -586,7 +588,9 @@ export default async function (
       loadout: {
 
         equipment:
-          [],
+          isLotta(characterId) && isPilotEvent(event)
+            ? pilotAutoItems((await pilotGas()).eventItems,event)
+            : [],
 
         inventory:
           [],

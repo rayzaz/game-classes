@@ -1,3 +1,4 @@
+import {isLotta,isPilotEvent,isPilotArtifact,pilotGas,pilotItems,pilotAutoItems} from './_shared/_lotta-equipment-v49.mjs';
 import {
   getStore,
 } from '@netlify/blobs';
@@ -200,10 +201,10 @@ export default async function (
        ДАННЫЕ ПЕРСОНАЖА
        ======================================================== */
 
-    const characterData =
-      await loadCharacterData(
-        characterId
-      );
+    const [characterData, pilotState] = await Promise.all([
+      loadCharacterData(characterId),
+      isLotta(characterId) ? pilotGas() : Promise.resolve(null),
+    ]);
 
 
     const player = {
@@ -258,15 +259,13 @@ export default async function (
       id + название + категория. Google-locator (ячейка/строка) клиенту
       не нужен: при сохранении loadout сервер заново читает живой инвентарь.
     */
+    const sourceItems = isLotta(characterId) ? pilotState.eventItems : characterData?.eventInventoryItems;
     const inventoryItems =
-      Array.isArray(
-        characterData
-          ?.eventInventoryItems
-      )
-        ? characterData
-            .eventInventoryItems
+      Array.isArray(sourceItems)
+        ? sourceItems
             .map(
               item => ({
+                pilotArtifact: isLotta(characterId) && isPilotArtifact(item),
                 id:
                   cleanText(
                     item?.id
@@ -361,7 +360,7 @@ export default async function (
                   );
 
 
-                if (!event) {
+                if (!event || (isPilotEvent(event) && !isLotta(characterId))) {
                   return null;
                 }
 

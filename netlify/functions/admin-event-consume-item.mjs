@@ -1,3 +1,4 @@
+import {isLotta,isPilotArtifact} from './_shared/_lotta-equipment-v49.mjs';
 import {
   getStore,
 } from '@netlify/blobs';
@@ -575,6 +576,7 @@ export default async function (
       );
     }
 
+    if (isLotta(characterId) && isPilotArtifact(found.item)) return json({ok:false,error:'Тестовый амулет не расходуется'},409);
     const google =
       await callCharacterService({
         eventId,

@@ -1,6 +1,7 @@
 import React, { useEffect, useState, } from 'react';
 import SummonProfiles, { SummonCollection, visibleSpellEffect } from './spells/SummonProfiles';
 import PlayerEvents from './player/PlayerEvents';
+import LottaEquipmentPilot from './player/LottaEquipmentPilot';
 import InventoryArtifactPurchases from './player/InventoryArtifactPurchases';
 import PlayerSpellDevelopment from './player/PlayerSpellDevelopment';
 import ExamRegistrationCard from './player/ExamRegistrationCard';
@@ -1761,6 +1762,7 @@ export default function PlayerCabinet({
 
             <div className="sira-cabinet-content" hidden={cabinetTab !== 'inventory'}>
                 {!adminView && cabinetTab === 'inventory' ? <InventoryArtifactPurchases key={characterId} characterId={characterId}/> : null}
+                {characterId === 'lotta-farren' && cabinetTab === 'inventory' ? <LottaEquipmentPilot key={characterId} onChanged={()=>setRefreshVersion(v=>v+1)}/> : null}
                 <section className="nero-panel">
                     <SectionTitle eyebrow="" title="Экипировка"/>
                     <div className="nero-inventory-grid">

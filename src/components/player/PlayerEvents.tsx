@@ -14,6 +14,8 @@ import {
 } from '../../data/squads';
 
 import './player-events.css';
+import LottaEquipmentPilot from './LottaEquipmentPilot';
+const isPilotEvent=(event:{title:string})=>/^ТЕСТ V49(?:\s|$)/u.test(event.title.trim());
 
 
 const PLAYER_EVENTS_API =
@@ -46,6 +48,7 @@ type EventInventoryItem = {
   consumedQuantity?: number;
   remainingQuantity?: number;
   hasExplicitQuantity?: boolean;
+  pilotArtifact?: boolean;
   consumedAt?: string;
   consumedBy?: {
     login?: string;
@@ -772,7 +775,7 @@ function LoadoutEditor({
       activeCurrentItems
         .forEach(
           item => {
-            if (!item.id) {
+            if (!item.id || (item.pilotArtifact && !items.some(i=>i.id===item.id))) {
               return;
             }
 
@@ -783,6 +786,7 @@ function LoadoutEditor({
           }
         );
 
+      items.filter(i=>i.pilotArtifact&&i.group==='equipment').forEach(i=>{next[i.id]=1;});
       return next;
     };
 
@@ -1116,7 +1120,7 @@ function LoadoutEditor({
                                             )
                                           }
                                           disabled={
-                                            busy
+                                            busy || !!item.pilotArtifact
                                           }
                                         />
 
@@ -1289,6 +1293,7 @@ function EventCard({
   onSignup,
   onSaveLoadout,
   adminView,
+  pilotCharacter,
 }: {
   event: PlayerEvent;
   busy: boolean;
@@ -1296,6 +1301,7 @@ function EventCard({
   inventoryItems:
     EventInventoryItem[];
   adminView: boolean;
+  pilotCharacter: boolean;
 
   onSignup:
     (
@@ -1587,13 +1593,19 @@ function EventCard({
 
                 </div>
 
+                {pilotCharacter && isPilotEvent(event) && event.status==='active' && (
+                  <div className="player-event-loadout">
+                    <strong>Экипировка зафиксирована</strong>
+                    {(event.registration?.loadout?.equipment||[]).map(item=><div key={item.id}>{item.displayName||item.name}</div>)}
+                  </div>
+                )}
                 {
                   !adminView &&
                   (
                     event.status ===
                       'published' ||
-                    event.status ===
-                      'active'
+                    (event.status ===
+                      'active' && !(pilotCharacter && isPilotEvent(event)))
                   )
                     ? (
                       <LoadoutEditor
@@ -1601,7 +1613,7 @@ function EventCard({
                           event
                         }
                         items={
-                          inventoryItems
+                          inventoryItems.filter(i=>!i.pilotArtifact||isPilotEvent(event))
                         }
                         busy={
                           loadoutBusy
@@ -2624,6 +2636,8 @@ export default function PlayerEvents({
       }
 
 
+      {!loading && !error && themeCharacterId === 'lotta-farren' ? <LottaEquipmentPilot eventView onChanged={()=>void loadEvents()}/> : null}
+
       {/* =========================
           ЗАГРУЗКА
           ========================= */}
@@ -2775,6 +2789,7 @@ export default function PlayerEvents({
                                 adminView={
                                   adminView
                                 }
+                                pilotCharacter={themeCharacterId==='lotta-farren'}
                               />
 
                             )
@@ -2861,6 +2876,7 @@ export default function PlayerEvents({
                                 adminView={
                                   adminView
                                 }
+                                pilotCharacter={themeCharacterId==='lotta-farren'}
                               />
 
                             )

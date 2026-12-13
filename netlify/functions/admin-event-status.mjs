@@ -1,3 +1,4 @@
+import {LOTTA,isPilotEvent,pilotGas,pilotRefreshLoadout} from './_shared/_lotta-equipment-v49.mjs';
 import {
   getStore,
 } from '@netlify/blobs';
@@ -305,6 +306,17 @@ export default async function (
     };
 
 
+    // Only the explicit Lotta test event: refresh the live gear at start.
+    if(status==='active'&&isPilotEvent(event)){
+      const signups=getStore({name:'gosmag-event-signups',consistency:'strong'});
+      const signupKey=`signups/${event.id}/${LOTTA}`;
+      const signup=await signups.get(signupKey,{type:'json',consistency:'strong'});
+      if(signup?.status==='registered'){
+        const live=await pilotGas();
+        const loadout=pilotRefreshLoadout(signup.loadout,live.eventItems,event);
+        await signups.setJSON(signupKey,{...signup,loadout,updatedAt:new Date().toISOString()});
+      }
+    }
     await store.setJSON(
       key,
       updatedEvent
@@ -355,7 +367,7 @@ export default async function (
       );
 
 
-    if (status === 'published') {
+    if (status === 'published' && !isPilotEvent(event)) {
       const details =
         [
           cleanText(event.startsAt)
