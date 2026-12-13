@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
-type Item={instanceId:string;name:string;category:string;equipped:boolean};
+import {ArtifactCard,ArtifactDescription,ArtifactCatalogBrowser,type ArtifactSummary} from './ArtifactCatalogV492';
+type Item={instanceId:string;name:string;category:string;equipped:boolean;catalogId?:string|null;equippable?:boolean;artifact?:ArtifactSummary};
 type Inventory={equipment:{headNeck:string[];torso:string[];shouldersArms:string[];belt:string[];back:string[];legsShoes:string[]};storage:{potions:string[];amulets:string[];securities:string[];miscellaneous:string[]}};
 export type PilotEventItem={id:string;name:string;group:string;category:string;areaKey:string;displayName:string;availableQuantity:number;selectedQuantity:number;pilotArtifact:true};
 type Props={onChanged?:(items:PilotEventItem[])=>void;eventView?:boolean;inventory?:Inventory};
@@ -7,6 +8,7 @@ const slots=[['headNeck','Голова и шея','🎩'],['torso','Торс','�
 const PILOT_NAME='ТЕСТ V49 — не игровой амулет';
 export default function LottaEquipmentPilot({onChanged,eventView=false,inventory}:Props){
   const [items,setItems]=useState<Item[]>([]);
+  const [detail,setDetail]=useState('');
   const [loaded,setLoaded]=useState(false);
   const [locked,setLocked]=useState(false);
   const [busy,setBusy]=useState(true);
@@ -26,15 +28,19 @@ export default function LottaEquipmentPilot({onChanged,eventView=false,inventory
     }catch(e){setError(e instanceof Error?e.message:String(e));}finally{pending.current=false;setBusy(false);}
   }
   useEffect(()=>{void request('read');},[]);
-  const managed=(item:Item)=><div className="nero-item" key={item.instanceId} style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}>
+  const action=(item:Item)=>item.equippable===false?<small>Не экипируется</small>:<button type="button" className="nero-button" disabled={busy||locked||!!error} onClick={()=>void request(item.equipped?'unequip':'equip',item.instanceId)}>{item.equipped?'Снять':'Надеть'}</button>;
+  const managed=(item:Item,storage=false)=>{
+    const entry=item.artifact;
+    if(entry)return <ArtifactCard key={item.instanceId} item={entry} test onOpen={()=>setDetail(entry.id)}><small>{item.equipped?'Надет':'В хранилище'}</small>{storage&&item.equipped?null:action(item)}</ArtifactCard>;
+    return <div className="nero-item" key={item.instanceId} style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}>
     <div style={{flex:1,minWidth:125}}><strong>{item.name}</strong><div>{item.equipped?'Надет':'В хранилище'}</div></div>
-    <button type="button" className="nero-button" disabled={busy||locked||!!error} onClick={()=>void request(item.equipped?'unequip':'equip',item.instanceId)}>{item.equipped?'Снять':'Надеть'}</button>
-  </div>;
-  const legacy=(values:string[]|undefined)=>(values||[]).filter(v=>!loaded||v!==PILOT_NAME).map((v,i)=><div className="nero-item" key={'legacy-'+i}>{v}</div>);
+    {storage&&item.equipped?null:action(item)}
+  </div>;};
+  const legacy=(values:string[]|undefined)=>(values||[]).filter(v=>!loaded||(v!==PILOT_NAME&&!/^ТЕСТ V49 — ART-\d{4}$/.test(v))).map((v,i)=><div className="nero-item" key={'legacy-'+i}>{v}</div>);
   return <>
     <section className="nero-panel" aria-label="Экипировка персонажа">
       <h3>Экипировка персонажа</h3>
-      <p>Пилот Лотты: тестовый амулет не даёт бонусов. {eventView?'Надетые тестовые артефакты автоматически берутся на тестовый ивент.':''}</p>
+      <p>Пилот Лотты: тестовые артефакты не дают бонусов. {eventView?'Надетые тестовые артефакты автоматически берутся на тестовый ивент.':''}</p>
       {error&&<p role="alert">{error}</p>}
       {locked&&<p>Ивент начался: экипировка зафиксирована.</p>}
       <div className="nero-inventory-grid">{slots.map(([key,category,icon])=>{
@@ -43,7 +49,7 @@ export default function LottaEquipmentPilot({onChanged,eventView=false,inventory
         const available=eventView?items.filter(i=>i.category===category&&!i.equipped):[];
         return <article className="nero-inventory-card" key={key}><div className="nero-inventory-title"><span>{icon}</span><span>{category}</span></div>
           {existing.length+current.length+available.length===0?<div className="nero-empty">{busy&&!loaded?'Загрузка…':eventView?'Нет тестовых артефактов':'Пусто'}</div>:null}
-          {existing}{current.map(managed)}{available.map(managed)}
+          {existing}<div className="sira492-grid">{current.map(i=>managed(i))}{available.map(i=>managed(i))}</div>
         </article>;
       })}</div>
       <button type="button" className="nero-button" disabled={busy} onClick={()=>void request('read',undefined,true)}>{busy?'Обновляем…':'Обновить'}</button>
@@ -53,10 +59,12 @@ export default function LottaEquipmentPilot({onChanged,eventView=false,inventory
         const existing=key==='amulets'?legacy(inventory.storage[key]):(inventory.storage[key]||[]).map((v,i)=><div className="nero-item" key={i}>{v}</div>);
         const owned=key==='amulets'?items:[];
         return <article className="nero-inventory-card" key={key}><div className="nero-inventory-title"><span>{icon}</span><span>{title}</span></div>
-          {existing}{owned.map(i=>i.equipped?<div className="nero-item" key={i.instanceId}>{i.name} · Надет</div>:managed(i))}
+          {existing}{key==='amulets'&&<div className="sira492-grid">{owned.map(i=>managed(i,true))}</div>}
           {existing.length+owned.length===0&&<div className="nero-empty">Пусто</div>}
         </article>;
       })}
     </div></section>}
+    {detail&&<ArtifactDescription id={detail} onClose={()=>setDetail('')}/>}
+    {inventory&&<ArtifactCatalogBrowser/>}
   </>;
 }

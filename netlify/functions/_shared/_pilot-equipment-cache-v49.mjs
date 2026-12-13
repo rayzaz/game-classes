@@ -1,13 +1,13 @@
 // Isolated Lotta snapshot in Character DB, not a financial or canonical character write.
 // A single ETag-guarded record prevents an older read from replacing a newer confirmed mutation.
 import {randomUUID} from 'node:crypto';
-import {pilotGas,LOTTA,PILOT_ID} from './_lotta-equipment-v49.mjs';
+import {pilotGas,LOTTA,isPilotInstance,validPilotState} from './_lotta-equipment-v49.mjs';
 import {getCharacterDbStore} from '../_character-db/store.mjs';
 const KEY='equipment-v49/'+LOTTA;
 export const TTL=60_000;
 const PENDING_MAX=10*60_000;
 const opts={type:'json',consistency:'strong'};
-const valid=v=>v?.ok===true&&v.characterId===LOTTA&&v.pilot===true&&Array.isArray(v.items)&&Array.isArray(v.eventItems);
+const valid=validPilotState;
 const condition=current=>current?.etag?{onlyIfMatch:current.etag}:{onlyIfNew:true};
 const checked=current=>{if(current&&!current.etag)throw Error('Серверное хранилище не подтвердило версию экипировки');return current;};
 const get=async store=>checked(await store.getWithMetadata(KEY,opts));
@@ -60,6 +60,6 @@ export async function withPilotOperation(run,{store=getCharacterDbStore(),now=Da
   }
 }
 export async function mutatePilotCache(operation,instanceId,{store=getCharacterDbStore(),gas=pilotGas,assertUnlocked=async()=>{},now=Date.now}={}){
-  if(!['equip','unequip'].includes(operation)||instanceId!==PILOT_ID)throw Error('Недопустимая операция экипировки');
+  if(!['equip','unequip'].includes(operation)||!isPilotInstance(instanceId))throw Error('Недопустимая операция экипировки');
   return withPilotOperation(async()=>{await assertUnlocked();return gas(operation,instanceId);},{store,now});
 }

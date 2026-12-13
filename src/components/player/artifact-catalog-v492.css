@@ -1,0 +1,14 @@
+/* Isolated artifact presentation; no global layout changes. */
+.sira492-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr));gap:12px;margin:12px 0;align-items:start}
+.sira492-card{border:1px solid var(--artifact-rarity,#a1a1aa);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:8px;background:rgba(255,255,255,.025);min-width:0;overflow-wrap:anywhere;box-shadow:inset 0 0 16px rgba(0,0,0,.14)}
+.sira492-card-open{display:flex;flex-direction:column;align-items:stretch;gap:5px;width:100%;text-align:left;color:inherit;font:inherit;background:none;border:0;padding:0;cursor:pointer;min-width:0}
+.sira492-card-open:focus-visible{outline:2px solid var(--artifact-rarity);outline-offset:3px;border-radius:6px}
+.sira492-image{aspect-ratio:1/1;width:100%;background:#211e2c;border-radius:8px;overflow:hidden;position:relative;display:grid;place-items:center;min-width:0}
+.sira492-image img{width:100%;height:100%;position:absolute;inset:0;object-fit:contain;display:block}
+.sira492-placeholder{display:flex;flex-direction:column;align-items:center;text-align:center;padding:8px;gap:5px;color:#b9adc9}.sira492-placeholder span{font-size:clamp(28px,6vw,48px);line-height:1}.sira492-placeholder small{font-size:11px}
+.sira492-rarity{color:var(--artifact-rarity);font-weight:600}.sira492-card small{line-height:1.35}.sira492-card .nero-button{width:100%;white-space:normal}
+.sira492-description{margin:12px 0;overflow-wrap:anywhere}.sira492-description-head{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr);gap:16px;align-items:start;margin-top:12px}.sira492-copy{white-space:pre-wrap;line-height:1.55}.sira492-description details{margin:10px 0}.sira492-description summary{cursor:pointer}.sira492-description dt{font-weight:600;margin-top:8px}.sira492-description dd{margin:4px 0;white-space:pre-wrap}
+.sira492-filters{display:flex;flex-wrap:wrap;gap:8px}.sira492-filters input,.sira492-filters select{font:inherit;color:inherit;background:#211e2c;border:1px solid #625472;border-radius:8px;padding:10px;max-width:100%;min-width:0;flex:1 1 180px}.sira492-filters select option{background:#211e2c}
+@media(max-width:480px){.sira492-description-head{grid-template-columns:minmax(0,1fr)}.sira492-image-large{max-width:220px}.sira492-grid{gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(125px,100%),1fr))}}
+
+dialog.sira492-description{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(760px,94vw);max-height:88dvh;overflow:auto;background:#191623;color:#e9e4f2;border:1px solid #736086;border-radius:16px;padding:20px}dialog.sira492-description::backdrop{background:rgba(8,5,14,.78)}

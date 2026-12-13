@@ -1,9 +1,34 @@
+import {samples,sampleIds,sampleNames} from './_artifact-pilot-samples-v492.mjs';
 // Isolated V49 pilot. Never selects a character from untrusted item data.
 export const LOTTA = 'lotta-farren';
 export const PILOT_NAME = 'ТЕСТ V49 — не игровой амулет';
 export const PILOT_ID = 'PILOT-V49-LOTTA-01';
 export const isPilotEvent = e => /^ТЕСТ V49(?:\s|$)/u.test(String(e?.title||'').trim());
-export const isPilotArtifact = i => i?.pilotArtifact === true || i?.name === PILOT_NAME;
+export const isPilotArtifact = i => i?.pilotArtifact === true || i?.name === PILOT_NAME || sampleNames.has(i?.name);
+export const isPilotInstance = id => id===PILOT_ID || sampleIds.has(id);
+export function publicPilotItems(items){return items.map(item=>{
+  const sample=samples.find(s=>s.instanceId===item.instanceId);
+  return sample?{...item,artifact:{id:sample.catalogId,name:sample.label,category:sample.category,slotKey:sample.slotKey,rarity:sample.rarity,mechanicsStatus:sample.mechanicsStatus,activeDrop:false}}:item;
+});}
+// Validate the owned/reference relationship before using an authoritative or cached response.
+export function validPilotState(v){
+  if(v?.ok!==true||v.characterId!==LOTTA||v.pilot!==true||!Array.isArray(v.items)||!Array.isArray(v.eventItems))return false;
+  const owned=new Map();
+  for(const item of v.items){
+    if(!item||!isPilotInstance(item.instanceId)||owned.has(item.instanceId)||typeof item.equipped!=='boolean')return false;
+    const sample=samples.find(s=>s.instanceId===item.instanceId);
+    if(sample?(item.catalogId!==sample.catalogId||item.name!==sample.name||item.category!==sample.category||item.equippable!==!!sample.slotKey||(!sample.slotKey&&item.equipped)):(item.name!==PILOT_NAME||item.category!=='Голова и шея'))return false;
+    owned.set(item.instanceId,item);
+  }
+  const equipped=new Set();
+  for(const item of v.eventItems.filter(isPilotArtifact)){
+    const owner=owned.get(item.instanceId);const spec=samples.find(s=>s.instanceId===item.instanceId);
+    if(!owner||!owner.equipped||equipped.has(item.instanceId)||item.name!==owner.name||item.group!=='equipment'||item.areaKey!==(spec?spec.slotKey:'equipment.headNeck')||item.availableQuantity!==1)return false;
+    equipped.add(item.instanceId);
+  }
+  return [...owned.values()].every(item=>item.equipped===equipped.has(item.instanceId));
+}
+
 export const isLotta = id => id === LOTTA;
 export function pilotActor(session, requested) {
   if (!session) return false;
@@ -28,12 +53,12 @@ export function pilotRefreshLoadout(loadout,items,event) {
 }
 export async function pilotGas(operation='read',instanceId,fetcher=fetch,env=process.env) {
   if(!['read','equip','unequip'].includes(operation))throw Error('Недопустимая операция');
-  if(operation!=='read'&&instanceId!==PILOT_ID)throw Error('Недопустимый экземпляр');
+  if(operation!=='read'&&!isPilotInstance(instanceId))throw Error('Недопустимый экземпляр');
   const url=env.CHARACTER_SERVICE_URL,writeSecret=env.CHARACTER_WRITE_SECRET;
   if(!url||!writeSecret)throw Error('Сервис экипировки не настроен');
   const r=await fetcher(url,{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},cache:'no-store',redirect:'follow',body:JSON.stringify({action:'v49-lotta-equipment',writeSecret,characterId:LOTTA,operation,instanceId})});
   let out;try{out=await r.json();}catch{throw Error('Сервис экипировки вернул некорректный ответ');}
-  if(!r.ok||out?.ok!==true||out.characterId!==LOTTA||out.pilot!==true||!Array.isArray(out.items)||!Array.isArray(out.eventItems))throw Error('Сервис экипировки не подтвердил операцию. Обновите состояние и проверьте таблицу.');
+  if(!r.ok||!validPilotState(out))throw Error('Сервис экипировки не подтвердил операцию. Обновите состояние и проверьте таблицу.');
   return out;
 }
 // Check the existing Lotta signups only. No writes in this function.
