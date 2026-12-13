@@ -47,7 +47,6 @@ function HomeLink({icon, label, onClick}: {icon: keyof typeof iconPaths; label: 
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={iconPaths[icon]} /></svg>
       </span>
       <strong>{label}</strong>
-      <span className="home49-link-arrow" aria-hidden="true">↗</span>
     </button>
   );
 }
@@ -159,47 +158,39 @@ export default function PortalHome({
         </nav>
       </header>
 
-      <section className="portal-home-hero">
-        <div className="portal-home-hero-copy">
-          {user ? (
-            <>
-              <h1>Государственные Магические Услуги</h1>
-              <p>Добро пожаловать, {user.displayName}.</p>
-            </>
-          ) : (
-            <>
-              <h1>
-                Игровой портал
-                <span> вашего мира.</span>
-              </h1>
-              <p>
-                Персонажи, события, классы и календарь мира.
-              </p>
+      {!user && (
+        <section className="portal-home-hero">
+          <div className="portal-home-hero-copy">
+            <h1>
+              Игровой портал
+              <span> вашего мира.</span>
+            </h1>
+            <p>
+              Персонажи, события, классы и календарь мира.
+            </p>
 
-              <div className="portal-home-hero-actions">
-                <button
-                  type="button"
-                  className="portal-home-primary"
-                  onClick={onLogin}
-                  disabled={!sessionChecked}
-                >
-                  Войти
-                  <span aria-hidden>→</span>
-                </button>
+            <div className="portal-home-hero-actions">
+              <button
+                type="button"
+                className="portal-home-primary"
+                onClick={onLogin}
+                disabled={!sessionChecked}
+              >
+                Войти
+                <span aria-hidden>→</span>
+              </button>
 
-                <button
-                  type="button"
-                  className="portal-home-secondary"
-                  onClick={onOpenCatalog}
-                >
-                  Каталог классов
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-
-      </section>
+              <button
+                type="button"
+                className="portal-home-secondary"
+                onClick={onOpenCatalog}
+              >
+                Каталог классов
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
 
       {sessionChecked && user ? (
         <section className="portal-home-dashboard" aria-label="Разделы аккаунта">
