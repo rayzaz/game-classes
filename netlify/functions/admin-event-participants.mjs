@@ -1,3 +1,5 @@
+import {peekPilotCache} from './_shared/_pilot-equipment-cache-v49.mjs';
+import {isLotta,isPilotEvent,pilotProjectLoadout} from './_shared/_lotta-equipment-v49.mjs';
 import {
   getStore,
 } from '@netlify/blobs';
@@ -526,6 +528,8 @@ async function listParticipants(
               };
             }
 
+            const pilotState=isLotta(characterId)&&isPilotEvent(event)&&event.status==='published'?await peekPilotCache():null;
+
             return {
               key:
                 blob.key,
@@ -550,6 +554,7 @@ async function listParticipants(
               character,
 
               loadout:
+                pilotState ? pilotProjectLoadout(signup.loadout,pilotState.eventItems,event) :
                 signup.loadout &&
                 typeof signup.loadout ===
                   'object'

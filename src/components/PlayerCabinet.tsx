@@ -1762,7 +1762,7 @@ export default function PlayerCabinet({
 
             <div className="sira-cabinet-content" hidden={cabinetTab !== 'inventory'}>
                 {!adminView && cabinetTab === 'inventory' ? <InventoryArtifactPurchases key={characterId} characterId={characterId}/> : null}
-                {characterId === 'lotta-farren' && cabinetTab === 'inventory' ? <LottaEquipmentPilot key={characterId} onChanged={()=>setRefreshVersion(v=>v+1)}/> : null}
+                {characterId === 'lotta-farren' && cabinetTab === 'inventory' ? <LottaEquipmentPilot key={characterId} inventory={inventory}/> : <>
                 <section className="nero-panel">
                     <SectionTitle eyebrow="" title="Экипировка"/>
                     <div className="nero-inventory-grid">
@@ -1782,7 +1782,7 @@ export default function PlayerCabinet({
                         <InventoryCategory icon="📜" title="Ценные бумаги" items={inventory.storage.securities}/>
                         <InventoryCategory icon="🎒" title="Всякая всячина" items={inventory.storage.miscellaneous}/>
                     </div>
-                </section>
+                </section></>}
             </div>
 
             <div className="sira-cabinet-content" hidden={cabinetTab !== 'finance'}>

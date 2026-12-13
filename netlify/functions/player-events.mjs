@@ -1,4 +1,5 @@
-import {isLotta,isPilotEvent,isPilotArtifact,pilotGas,pilotItems,pilotAutoItems} from './_shared/_lotta-equipment-v49.mjs';
+import {readPilotCache} from './_shared/_pilot-equipment-cache-v49.mjs';
+import {isLotta,isPilotEvent,isPilotArtifact,pilotProjectLoadout} from './_shared/_lotta-equipment-v49.mjs';
 import {
   getStore,
 } from '@netlify/blobs';
@@ -203,7 +204,7 @@ export default async function (
 
     const [characterData, pilotState] = await Promise.all([
       loadCharacterData(characterId),
-      isLotta(characterId) ? pilotGas() : Promise.resolve(null),
+      isLotta(characterId) ? readPilotCache() : Promise.resolve(null),
     ]);
 
 
@@ -259,7 +260,10 @@ export default async function (
       id + название + категория. Google-locator (ячейка/строка) клиенту
       не нужен: при сохранении loadout сервер заново читает живой инвентарь.
     */
-    const sourceItems = isLotta(characterId) ? pilotState.eventItems : characterData?.eventInventoryItems;
+    // Cache only managed pilot gear for display; ordinary inventory retains the existing fresh character read.
+    const sourceItems = isLotta(characterId)
+      ? [...(Array.isArray(characterData?.eventInventoryItems)?characterData.eventInventoryItems:pilotState.eventItems).filter(i=>!isPilotArtifact(i)),...pilotState.eventItems.filter(i=>isPilotArtifact(i)&&i.group==='equipment')]
+      : characterData?.eventInventoryItems;
     const inventoryItems =
       Array.isArray(sourceItems)
         ? sourceItems
@@ -783,7 +787,9 @@ export default async function (
                   ),
 
                 loadout:
-                  signup &&
+                  isLotta(characterId) && isPilotEvent(event) && event.status==='published' && signup?.status==='registered'
+                    ? pilotProjectLoadout(signup.loadout,pilotState.eventItems,event)
+                    : signup &&
                   signup.loadout &&
                   typeof signup.loadout ===
                     'object'

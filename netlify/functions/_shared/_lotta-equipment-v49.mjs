@@ -15,10 +15,14 @@ export function pilotItems(items,event) {
 export function pilotAutoItems(items,event) {
   return pilotItems(items,event).filter(i=>isPilotArtifact(i)&&i.group==='equipment').map(i=>({...i,selectedQuantity:1,selectedAt:new Date().toISOString()}));
 }
-export function pilotRefreshLoadout(loadout,items,event) {
+export function pilotProjectLoadout(loadout,items,event) {
   const equipment=(Array.isArray(loadout?.equipment)?loadout.equipment:[]).filter(i=>!isPilotArtifact(i));
   const inventory=(Array.isArray(loadout?.inventory)?loadout.inventory:[]).filter(i=>!isPilotArtifact(i));
   equipment.push(...pilotAutoItems(items,event));
+  return {equipment,inventory};
+}
+export function pilotRefreshLoadout(loadout,items,event) {
+  const {equipment,inventory}=pilotProjectLoadout(loadout,items,event);
   if([...equipment,...inventory].filter(i=>!i.consumedAt).reduce((n,i)=>n+Math.max(1,Number(i.selectedQuantity)||1),0)>60)throw Error('Снаряжение Лотты превышает лимит 60 единиц');
   return {equipment,inventory};
 }

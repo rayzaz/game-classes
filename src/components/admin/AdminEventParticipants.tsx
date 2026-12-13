@@ -48,6 +48,7 @@ type LoadoutItem = {
   consumedQuantity?: number;
   remainingQuantity?: number;
   hasExplicitQuantity?: boolean;
+  pilotArtifact?: boolean;
   consumedAt?: string;
   consumedBy?: {
     login?: string;
@@ -529,10 +530,11 @@ function ParticipantCard({
                     ''
                   );
 
+                const isPilotItem = item?.pilotArtifact === true || item?.name === 'ТЕСТ V49 — не игровой амулет';
                 const canConsume =
                   Boolean(
                     itemId &&
-                    !consumed
+                    !consumed && !isPilotItem
                   );
 
                 const itemBusy =
@@ -640,7 +642,7 @@ function ParticipantCard({
                           )
                           : (
                             <span className="admin-event-member-legacy-item">
-                              Старый формат
+                              {isPilotItem ? 'Не расходуется' : 'Старый формат'}
                             </span>
                           )
                     }

@@ -1,3 +1,4 @@
+import {withPilotOperation} from './_shared/_pilot-equipment-cache-v49.mjs';
 import {isLotta,isPilotEvent,isPilotArtifact,pilotGas,pilotItems,pilotAutoItems} from './_shared/_lotta-equipment-v49.mjs';
 import {
   getStore,
@@ -255,7 +256,7 @@ export default async function (
       getEventsStore();
 
 
-    const event =
+    const initialEvent =
       await eventsStore.get(
         key,
         {
@@ -268,6 +269,11 @@ export default async function (
       );
 
 
+    const perform = async (publishSnapshot=()=>{}) => {
+      const event = isLotta(characterId)&&isPilotEvent(initialEvent)
+        ? await eventsStore.get(key,{type:'json',consistency:'strong'}) : initialEvent;
+      if(isPilotEvent(initialEvent)&&(!event||event.id!==initialEvent.id||!isPilotEvent(event)))
+        return json({ok:false,error:'Тестовый ивент изменился. Обновите страницу.'},409);
     if (event && isPilotEvent(event) && !isLotta(characterId)) return json({ok:false,error:'Тестовый ивент доступен только Лотте'},403);
     if (!event) {
 
@@ -504,6 +510,8 @@ export default async function (
         .toISOString();
 
 
+    const pilotState=isLotta(characterId)&&isPilotEvent(event)?await pilotGas():null;
+    if(pilotState)publishSnapshot(pilotState);
     const signup = {
 
       eventId,
@@ -589,7 +597,7 @@ export default async function (
 
         equipment:
           isLotta(characterId) && isPilotEvent(event)
-            ? pilotAutoItems((await pilotGas()).eventItems,event)
+            ? pilotAutoItems(pilotState.eventItems,event)
             : [],
 
         inventory:
@@ -659,6 +667,10 @@ export default async function (
     });
 
 
+    };
+    return isLotta(characterId)&&isPilotEvent(initialEvent)
+      ? await withPilotOperation(perform) : await perform();
+
   } catch (
     error
   ) {
@@ -677,7 +689,7 @@ export default async function (
           error?.message ||
           'Не удалось записаться на ивент',
       },
-      500
+      error?.code==='PILOT_BUSY'?409:500
     );
 
   }

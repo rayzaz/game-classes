@@ -1,3 +1,4 @@
+import {withPilotOperation} from './_shared/_pilot-equipment-cache-v49.mjs';
 import {isLotta,isPilotEvent,isPilotArtifact,pilotGas,pilotItems,pilotAutoItems} from './_shared/_lotta-equipment-v49.mjs';
 import {
   getStore,
@@ -291,7 +292,7 @@ export default async function (
         EVENTS_STORE
       );
 
-    const event =
+    const initialEvent =
       await eventsStore.get(
         key,
         {
@@ -302,6 +303,11 @@ export default async function (
         }
       );
 
+    const perform = async (publishSnapshot=()=>{}) => {
+      const event = isLotta(characterId)&&isPilotEvent(initialEvent)
+        ? await eventsStore.get(key,{type:'json',consistency:'strong'}) : initialEvent;
+      if(isPilotEvent(initialEvent)&&(!event||event.id!==initialEvent.id||!isPilotEvent(event)))
+        return json({ok:false,error:'Тестовый ивент изменился. Обновите страницу.'},409);
     if (event && isPilotEvent(event) && !isLotta(characterId)) return json({ok:false,error:'Тестовый ивент доступен только Лотте'},403);
     if (!event) {
       return json(
@@ -384,8 +390,10 @@ export default async function (
       Получаем живой инвентарь из Google и сохраняем только
       descriptor тех экземпляров, которые реально существуют сейчас.
     */
+    const pilotState=isLotta(characterId)?await pilotGas():null;
+    if(pilotState&&isPilotEvent(event))publishSnapshot(pilotState);
     const sourceItems = isLotta(characterId)
-      ? pilotItems((await pilotGas()).eventItems,event)
+      ? pilotItems(pilotState.eventItems,event)
       : (await loadCharacterData(characterId))?.eventInventoryItems;
     const liveItems =
       Array.isArray(
@@ -588,6 +596,10 @@ export default async function (
       loadout,
     });
 
+    };
+    return isLotta(characterId)&&isPilotEvent(initialEvent)
+      ? await withPilotOperation(perform) : await perform();
+
   } catch (
     error
   ) {
@@ -603,7 +615,7 @@ export default async function (
           error?.message ||
           'Не удалось сохранить снаряжение на ивент',
       },
-      500
+      error?.code==='PILOT_BUSY'?409:500
     );
   }
 }

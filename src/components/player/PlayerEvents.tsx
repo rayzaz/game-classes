@@ -14,7 +14,7 @@ import {
 } from '../../data/squads';
 
 import './player-events.css';
-import LottaEquipmentPilot from './LottaEquipmentPilot';
+import LottaEquipmentPilot, {type PilotEventItem} from './LottaEquipmentPilot';
 const isPilotEvent=(event:{title:string})=>/^ТЕСТ V49(?:\s|$)/u.test(event.title.trim());
 
 
@@ -749,10 +749,7 @@ function LoadoutEditor({
 
 
   const activeCurrentItems =
-    currentItems.filter(
-      item =>
-        !item.consumedAt
-    );
+    currentItems.filter(item => !item.consumedAt && !item.pilotArtifact);
 
 
   const consumedItems =
@@ -786,7 +783,6 @@ function LoadoutEditor({
           }
         );
 
-      items.filter(i=>i.pilotArtifact&&i.group==='equipment').forEach(i=>{next[i.id]=1;});
       return next;
     };
 
@@ -983,7 +979,7 @@ function LoadoutEditor({
       <div className="player-event-loadout-summary">
         <div>
           <strong>
-            🎒 Снаряжение на ивент
+            {isPilotEvent(event)?'🎒 Дополнительные вещи на ивент':'🎒 Снаряжение на ивент'}
           </strong>
 
           <span>
@@ -1593,14 +1589,17 @@ function EventCard({
 
                 </div>
 
-                {pilotCharacter && isPilotEvent(event) && event.status==='active' && (
+                {pilotCharacter && isPilotEvent(event) && (event.status==='active'||event.status==='published') && (
                   <div className="player-event-loadout">
-                    <strong>Экипировка зафиксирована</strong>
-                    {(event.registration?.loadout?.equipment||[]).map(item=><div key={item.id}>{item.displayName||item.name}</div>)}
+                    <strong>{event.status==='active'?'Экипировка зафиксирована':'Артефакты персонажа · автоматически'}</strong>
+                    <p>Артефактов: {(event.registration?.loadout?.equipment||[]).filter(item=>item.pilotArtifact&&!item.consumedAt).length}</p>
+                    {(event.registration?.loadout?.equipment||[]).filter(item=>event.status==='active'||item.pilotArtifact).map(item=><div key={item.id}>✓ {item.displayName||item.name}</div>)}
+                    {!(event.registration?.loadout?.equipment||[]).some(item=>item.pilotArtifact)&&<p>Нет надетых артефактов</p>}
                   </div>
                 )}
                 {
                   !adminView &&
+                  (!(pilotCharacter && isPilotEvent(event)) || inventoryItems.some(i=>!i.pilotArtifact) || [...(event.registration?.loadout?.inventory||[]),...(event.registration?.loadout?.equipment||[])].some(i=>!i.pilotArtifact)) &&
                   (
                     event.status ===
                       'published' ||
@@ -1613,7 +1612,7 @@ function EventCard({
                           event
                         }
                         items={
-                          inventoryItems.filter(i=>!i.pilotArtifact||isPilotEvent(event))
+                          inventoryItems.filter(i=>!i.pilotArtifact)
                         }
                         busy={
                           loadoutBusy
@@ -2159,6 +2158,18 @@ export default function PlayerEvents({
   );
 
 
+  const applyPilotEquipment = useCallback((gear:PilotEventItem[])=>{
+    setInventoryItems(previous=>[...previous.filter(item=>!item.pilotArtifact),...gear]);
+    setEvents(previous=>previous.map(event=>{
+      if(!isPilotEvent(event)||event.status!=='published'||!event.registration?.joined)return event;
+      const loadout=event.registration.loadout||{equipment:[],inventory:[]};
+      return {...event,registration:{...event.registration,loadout:{
+        equipment:[...loadout.equipment.filter(item=>!item.pilotArtifact),...gear],
+        inventory:loadout.inventory.filter(item=>!item.pilotArtifact),
+      }}};
+    }));
+  },[]);
+
   const signup =
     async (
       event:
@@ -2636,7 +2647,7 @@ export default function PlayerEvents({
       }
 
 
-      {!loading && !error && themeCharacterId === 'lotta-farren' ? <LottaEquipmentPilot eventView onChanged={()=>void loadEvents()}/> : null}
+      {!loading && !error && themeCharacterId === 'lotta-farren' ? <LottaEquipmentPilot eventView onChanged={applyPilotEquipment}/> : null}
 
       {/* =========================
           ЗАГРУЗКА

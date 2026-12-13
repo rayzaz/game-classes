@@ -1,3 +1,4 @@
+import {withPilotOperation} from './_shared/_pilot-equipment-cache-v49.mjs';
 import {LOTTA,isPilotEvent,pilotGas,pilotRefreshLoadout} from './_shared/_lotta-equipment-v49.mjs';
 import {
   getStore,
@@ -295,7 +296,7 @@ export default async function (
        ОБНОВЛЯЕМ
        ========================= */
 
-    const updatedEvent = {
+    let updatedEvent = {
       ...event,
 
       status,
@@ -306,21 +307,29 @@ export default async function (
     };
 
 
-    // Only the explicit Lotta test event: refresh the live gear at start.
-    if(status==='active'&&isPilotEvent(event)){
-      const signups=getStore({name:'gosmag-event-signups',consistency:'strong'});
-      const signupKey=`signups/${event.id}/${LOTTA}`;
-      const signup=await signups.get(signupKey,{type:'json',consistency:'strong'});
-      if(signup?.status==='registered'){
-        const live=await pilotGas();
-        const loadout=pilotRefreshLoadout(signup.loadout,live.eventItems,event);
-        await signups.setJSON(signupKey,{...signup,loadout,updatedAt:new Date().toISOString()});
-      }
+    // Serialize the pilot start with equip/unequip. Other event paths remain unchanged.
+    if(isPilotEvent(event)){
+      await withPilotOperation(async()=>{
+        const latest=await store.get(key,{type:'json',consistency:'strong'});
+        if(!latest||latest.id!==event.id||latest.status!==event.status||!isPilotEvent(latest)){
+          const e=Error('Статус тестового ивента изменился. Обновите страницу.');e.code='PILOT_BUSY';throw e;
+        }
+        updatedEvent={...latest,status,updatedAt:new Date().toISOString()};
+        const signups=getStore({name:'gosmag-event-signups',consistency:'strong'});
+        const signupKey=`signups/${event.id}/${LOTTA}`;
+        const signup=await signups.get(signupKey,{type:'json',consistency:'strong'});
+        let live;
+        if(status==='active'&&signup?.status==='registered'){
+          live=await pilotGas();
+          const loadout=pilotRefreshLoadout(signup.loadout,live.eventItems,event);
+          await signups.setJSON(signupKey,{...signup,loadout,updatedAt:new Date().toISOString()});
+        }
+        await store.setJSON(key,updatedEvent);
+        return live;
+      });
+    }else{
+      await store.setJSON(key,updatedEvent);
     }
-    await store.setJSON(
-      key,
-      updatedEvent
-    );
 
 
     /* =========================
@@ -462,9 +471,9 @@ export default async function (
         ok: false,
 
         error:
-          'Не удалось изменить статус ивента',
+          error?.code==='PILOT_BUSY'?error.message:'Не удалось изменить статус ивента',
       },
-      500
+      error?.code==='PILOT_BUSY'?409:500
     );
   }
 }

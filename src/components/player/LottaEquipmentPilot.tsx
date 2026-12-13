@@ -1,31 +1,62 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 type Item={instanceId:string;name:string;category:string;equipped:boolean};
-type Props={onChanged?:()=>void;eventView?:boolean};
-export default function LottaEquipmentPilot({onChanged,eventView=false}:Props){
+type Inventory={equipment:{headNeck:string[];torso:string[];shouldersArms:string[];belt:string[];back:string[];legsShoes:string[]};storage:{potions:string[];amulets:string[];securities:string[];miscellaneous:string[]}};
+export type PilotEventItem={id:string;name:string;group:string;category:string;areaKey:string;displayName:string;availableQuantity:number;selectedQuantity:number;pilotArtifact:true};
+type Props={onChanged?:(items:PilotEventItem[])=>void;eventView?:boolean;inventory?:Inventory};
+const slots=[['headNeck','Голова и шея','🎩'],['torso','Торс','👕'],['shouldersArms','Плечи и руки','🧤'],['belt','Пояс','🪢'],['back','Спина','🧥'],['legsShoes','Ноги и обувь','🥾']] as const;
+const PILOT_NAME='ТЕСТ V49 — не игровой амулет';
+export default function LottaEquipmentPilot({onChanged,eventView=false,inventory}:Props){
   const [items,setItems]=useState<Item[]>([]);
+  const [loaded,setLoaded]=useState(false);
   const [locked,setLocked]=useState(false);
   const [busy,setBusy]=useState(true);
   const [error,setError]=useState('');
-  async function request(operation:'read'|'equip'|'unequip',instanceId?:string){
-    setBusy(true);setError('');
+  const pending=useRef(false);
+  async function request(operation:'read'|'equip'|'unequip',instanceId?:string,fresh=false){
+    if(pending.current)return;
+    pending.current=true;setBusy(true);setError('');
     try{
-      const response=await fetch('/.netlify/functions/lotta-equipment-v49',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({characterId:'lotta-farren',operation,instanceId})});
-      const out=await response.json();if(!response.ok||!out.ok)throw Error(out.error||'Не удалось обновить экипировку');
-      setItems(Array.isArray(out.items)?out.items:[]);setLocked(!!out.locked);
-      if(operation!=='read')onChanged?.();
-    }catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy(false);}
+      const response=await fetch('/.netlify/functions/lotta-equipment-v49',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({characterId:'lotta-farren',operation,instanceId,fresh})});
+      const out=await response.json();if(!response.ok||!out.ok||!Array.isArray(out.items))throw Error(out.error||'Не удалось обновить экипировку');
+      setItems(out.items);setLoaded(true);setLocked(!!out.locked);
+      if(eventView||operation!=='read'||fresh){
+        if(!Array.isArray(out.eventItems))throw Error('Не получен обновлённый набор артефактов');
+        onChanged?.(out.eventItems);
+      }
+    }catch(e){setError(e instanceof Error?e.message:String(e));}finally{pending.current=false;setBusy(false);}
   }
   useEffect(()=>{void request('read');},[]);
-  return <section className="nero-panel" aria-label="Экипировка амулетов">
-    <h3>{eventView?'Экипировка перед ивентом':'Экипировка амулетов'}</h3>
-    <p>Проверка на Лотте. Тестовый амулет не даёт игровых бонусов.{eventView?' Надетый амулет автоматически включается в тестовый ивент при записи и перед началом.':''}</p>
-    {error&&<p role="alert">{error}</p>}
-    {locked&&<p>Ивент начался: экипировка зафиксирована.</p>}
-    {items.map(item=><div key={item.instanceId} style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',margin:'10px 0'}}>
-      <div style={{flex:1,minWidth:160}}><strong>{item.name}</strong><div>{item.category} · {item.equipped?'Надет':'В хранилище'}</div></div>
-      <button type="button" className="nero-button" disabled={busy||locked||!!error} onClick={()=>void request(item.equipped?'unequip':'equip',item.instanceId)}>{item.equipped?'Снять':'Надеть'}</button>
-    </div>)}
-    {!busy&&!items.length&&!error&&<p>Нет тестового амулета.</p>}
-    <button type="button" className="nero-button" disabled={busy} onClick={()=>void request('read')}>{busy?'Обновляем…':'Обновить'}</button>
-  </section>;
+  const managed=(item:Item)=><div className="nero-item" key={item.instanceId} style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}>
+    <div style={{flex:1,minWidth:125}}><strong>{item.name}</strong><div>{item.equipped?'Надет':'В хранилище'}</div></div>
+    <button type="button" className="nero-button" disabled={busy||locked||!!error} onClick={()=>void request(item.equipped?'unequip':'equip',item.instanceId)}>{item.equipped?'Снять':'Надеть'}</button>
+  </div>;
+  const legacy=(values:string[]|undefined)=>(values||[]).filter(v=>!loaded||v!==PILOT_NAME).map((v,i)=><div className="nero-item" key={'legacy-'+i}>{v}</div>);
+  return <>
+    <section className="nero-panel" aria-label="Экипировка персонажа">
+      <h3>Экипировка персонажа</h3>
+      <p>Пилот Лотты: тестовый амулет не даёт бонусов. {eventView?'Надетые тестовые артефакты автоматически берутся на тестовый ивент.':''}</p>
+      {error&&<p role="alert">{error}</p>}
+      {locked&&<p>Ивент начался: экипировка зафиксирована.</p>}
+      <div className="nero-inventory-grid">{slots.map(([key,category,icon])=>{
+        const existing=legacy(inventory?.equipment[key]);
+        const current=items.filter(i=>i.category===category&&i.equipped);
+        const available=eventView?items.filter(i=>i.category===category&&!i.equipped):[];
+        return <article className="nero-inventory-card" key={key}><div className="nero-inventory-title"><span>{icon}</span><span>{category}</span></div>
+          {existing.length+current.length+available.length===0?<div className="nero-empty">{busy&&!loaded?'Загрузка…':eventView?'Нет тестовых артефактов':'Пусто'}</div>:null}
+          {existing}{current.map(managed)}{available.map(managed)}
+        </article>;
+      })}</div>
+      <button type="button" className="nero-button" disabled={busy} onClick={()=>void request('read',undefined,true)}>{busy?'Обновляем…':'Обновить'}</button>
+    </section>
+    {inventory&&<section className="nero-panel"><h3>Хранилище</h3><div className="nero-inventory-grid nero-inventory-grid-4">
+      {([['potions','Зелья','🧪'],['amulets','Амулеты','📿'],['securities','Ценные бумаги','📜'],['miscellaneous','Всякая всячина','🎒']] as const).map(([key,title,icon])=>{
+        const existing=key==='amulets'?legacy(inventory.storage[key]):(inventory.storage[key]||[]).map((v,i)=><div className="nero-item" key={i}>{v}</div>);
+        const owned=key==='amulets'?items:[];
+        return <article className="nero-inventory-card" key={key}><div className="nero-inventory-title"><span>{icon}</span><span>{title}</span></div>
+          {existing}{owned.map(i=>i.equipped?<div className="nero-item" key={i.instanceId}>{i.name} · Надет</div>:managed(i))}
+          {existing.length+owned.length===0&&<div className="nero-empty">Пусто</div>}
+        </article>;
+      })}
+    </div></section>}
+  </>;
 }
