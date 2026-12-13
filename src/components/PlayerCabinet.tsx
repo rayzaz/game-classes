@@ -1,6 +1,7 @@
 import React, { useEffect, useState, } from 'react';
 import SummonProfiles, { SummonCollection, visibleSpellEffect } from './spells/SummonProfiles';
 import PlayerEvents from './player/PlayerEvents';
+import InventoryArtifactPurchases from './player/InventoryArtifactPurchases';
 import PlayerSpellDevelopment from './player/PlayerSpellDevelopment';
 import ExamRegistrationCard from './player/ExamRegistrationCard';
 import CharacterFamilyTree from './player/CharacterFamilyTree';
@@ -1759,6 +1760,7 @@ export default function PlayerCabinet({
             </div>
 
             <div className="sira-cabinet-content" hidden={cabinetTab !== 'inventory'}>
+                {!adminView && cabinetTab === 'inventory' ? <InventoryArtifactPurchases key={characterId} characterId={characterId}/> : null}
                 <section className="nero-panel">
                     <SectionTitle eyebrow="" title="Экипировка"/>
                     <div className="nero-inventory-grid">

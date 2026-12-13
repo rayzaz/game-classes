@@ -1,0 +1,11 @@
+.sira-artifact-purchases { margin-bottom: 16px; }
+.sira-artifact-purchases-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:12px; }
+.sira-artifact-purchases-head h2 { margin:0; font-size:clamp(1.05rem,2vw,1.35rem); }
+.sira-artifact-refresh { font:inherit; color:inherit; background:transparent; border:1px solid currentColor; border-radius:10px; padding:8px 14px; cursor:pointer; }
+.sira-artifact-refresh:disabled { opacity:.5; cursor:default; }
+.sira-artifact-refresh:focus-visible { outline:2px solid #b78a43; outline-offset:3px; }
+.sira-artifact-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:12px; }
+.sira-artifact-entry { display:flex; align-items:center; gap:12px; border:1px solid rgba(164,132,72,.4); border-radius:14px; padding:12px; min-width:0; }
+.sira-artifact-entry h3 { font-size:1rem; margin:0 0 4px; overflow-wrap:anywhere; }
+.sira-artifact-entry p,.sira-artifact-entry small { margin:0; font-size:.86rem; opacity:.8; }
+.sira-artifact-seal { display:grid; place-items:center; flex:0 0 44px; height:56px; border:1px solid #b78a43; border-radius:8px; background:linear-gradient(145deg,#272332,#141721); color:#e4c47f; font-size:1.55rem; }
