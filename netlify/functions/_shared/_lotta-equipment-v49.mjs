@@ -51,12 +51,44 @@ export function pilotRefreshLoadout(loadout,items,event) {
   if([...equipment,...inventory].filter(i=>!i.consumedAt).reduce((n,i)=>n+Math.max(1,Number(i.selectedQuantity)||1),0)>60)throw Error('Снаряжение Лотты превышает лимит 60 единиц');
   return {equipment,inventory};
 }
+// V4.9.4.1: only allowlisted diagnostics leave this boundary. Never log URLs,
+// secrets, raw response bodies, request payloads or arbitrary remote exception text.
+const GAS_ERRORS=new Map([
+  ['Пилот доступен только Лотте','GAS_SYNC_UNSUPPORTED_OR_TARGET'],
+  ['Неизвестное действие записи','GAS_ACTION_UNSUPPORTED'],
+  ['Неверный секрет записи','GAS_WRITE_SECRET_REJECTED'],
+  ['В Apps Script не настроено Script Property CHARACTER_WRITE_SECRET','GAS_WRITE_SECRET_NOT_CONFIGURED'],
+  ['Недопустимый запрос синхронизации','GAS_INVALID_SYNC_REQUEST'],
+  ['Инвентарь занят, повторите позже','GAS_LOCK_BUSY'],
+  ['Структура записи изменилась','GAS_STRUCTURE_CHANGED'],
+  ['Нестандартное содержимое объединённой строки','GAS_ROW_CHANGED'],
+  ['Нет свободного подходящего места экипировки','GAS_NO_SLOT'],
+  ['Ячейка недоступна для записи','GAS_CELL_PROTECTED'],
+  ['Не подтверждён диапазон инвентаря','GAS_GRID_RANGE'],
+  ['Не подтверждён лист инвентаря','GAS_GRID_SHEET'],
+  ['Неизвестная или повреждённая запись пилота','GAS_INVALID_ITEM'],
+  ['Некорректная запись хранилища','GAS_INVALID_STORAGE'],
+  ['Дубликат экземпляра','GAS_DUPLICATE'],
+  ['Запись без идентификатора','GAS_MISSING_ID'],
+  ['Некорректная цель синхронизации','GAS_INVALID_TRANSITION'],
+  ['Недопустимый экземпляр синхронизации','GAS_INVALID_INSTANCE'],
+  ['Тестовый артефакт не найден','GAS_ITEM_NOT_FOUND'],
+  ['Этот артефакт не экипируется','GAS_NOT_EQUIPPABLE'],
+]);
+const GAS_CODES=new Set([...GAS_ERRORS.values(),'GAS_URL_MISSING','GAS_SECRET_MISSING','GAS_FETCH_FAILED','GAS_TIMEOUT','GAS_NON_JSON','GAS_REJECTED','GAS_INVALID_STATE','GAS_WRITE_UNCONFIRMED','GAS_STATE_CONFLICT','GAS_UNKNOWN_ERROR']);
+const gasFailure=(reason)=>Object.assign(Error('Сервис экипировки не подтвердил операцию ('+reason+')'),{pilotGasReason:reason});
+export function pilotSyncReason(error){const c=error?.pilotGasReason;return GAS_CODES.has(c)||(typeof c==='string'&&/^GAS_HTTP_[1-5][0-9]{2}$/.test(c))?c:'GAS_UNKNOWN_ERROR';}
 async function gasRequest(payload,fetcher,env){
-  const url=env.CHARACTER_SERVICE_URL,writeSecret=env.CHARACTER_WRITE_SECRET;
-  if(!url||!writeSecret)throw Error('Сервис экипировки не настроен');
-  const r=await fetcher(url,{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},cache:'no-store',redirect:'follow',body:JSON.stringify({action:'v49-lotta-equipment',writeSecret,characterId:LOTTA,...payload})});
-  let out;try{out=await r.json();}catch{throw Error('Сервис экипировки вернул некорректный ответ');}
-  if(!r.ok||!validPilotState(out))throw Error('Сервис экипировки не подтвердил операцию. Обновите состояние и проверьте таблицу.');
+  const url=String(env.CHARACTER_SERVICE_URL||'').trim(),writeSecret=String(env.CHARACTER_WRITE_SECRET||'').trim();
+  if(!url)throw gasFailure('GAS_URL_MISSING');
+  if(!writeSecret)throw gasFailure('GAS_SECRET_MISSING');
+  let r;
+  try{r=await fetcher(url,{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},cache:'no-store',redirect:'follow',body:JSON.stringify({action:'v49-lotta-equipment',writeSecret,characterId:LOTTA,...payload}),...(payload.operation==='sync494'?{signal:AbortSignal.timeout(22000)}:{})});}
+  catch(e){throw gasFailure(['AbortError','TimeoutError'].includes(e?.name)?'GAS_TIMEOUT':'GAS_FETCH_FAILED');}
+  if(!r.ok)throw gasFailure(Number.isInteger(r.status)&&r.status>=100&&r.status<=599?'GAS_HTTP_'+r.status:'GAS_REJECTED');
+  let out;try{out=await r.json();}catch(e){throw gasFailure(['AbortError','TimeoutError'].includes(e?.name)?'GAS_TIMEOUT':'GAS_NON_JSON');}
+  if(out?.ok===false){const reason=GAS_ERRORS.get(out.error)||(typeof out.error==='string'&&/^Не подтверждена запись: [A-Z]+[0-9]+$/.test(out.error)?'GAS_WRITE_UNCONFIRMED':'GAS_REJECTED');throw gasFailure(reason);}
+  if(!validPilotState(out))throw gasFailure('GAS_INVALID_STATE');
   return out;
 }
 export async function pilotGas(operation='read',instanceId,fetcher=fetch,env=process.env) {

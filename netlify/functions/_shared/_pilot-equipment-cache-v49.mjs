@@ -1,7 +1,7 @@
 // V4.9.4: authoritative pilot state and durable outbox in one ETag-protected blob.
 // The sheet is a mirror of managed equipment. Never discard an unconfirmed intent.
 import {randomUUID} from 'node:crypto';
-import {pilotGas,pilotSyncGas,LOTTA,PILOT_ID,isPilotInstance,isPilotArtifact,validPilotState} from './_lotta-equipment-v49.mjs';
+import {pilotGas,pilotSyncGas,pilotSyncReason,LOTTA,PILOT_ID,isPilotInstance,isPilotArtifact,validPilotState} from './_lotta-equipment-v49.mjs';
 import {samples} from './_artifact-pilot-samples-v492.mjs';
 import {getCharacterDbStore} from '../_character-db/store.mjs';
 const KEY='equipment-v49/'+LOTTA;
@@ -109,7 +109,11 @@ export async function runPilotSync({store=getCharacterDbStore(),syncGas=pilotSyn
     if(!r.queue.length||alive(r.lock,now)||alive(r.worker,now)||(r.retryAt||0)>now())return null;
     job=r.queue[0];return {...r,worker:{token,at:now(),jobId:job.id}};
   });
-  if(!job||claim.worker?.token!==token)return {status:'idle',pending:claim.queue.length};
+  if(!job||claim.worker?.token!==token){
+    const reason=!claim.queue.length?'empty':alive(claim.lock,now)?'operation_lock':alive(claim.worker,now)?'worker_lease':(claim.retryAt||0)>now()?'retry_backoff':'claim_lost';
+    const until=reason==='operation_lock'?claim.lock.at+LEASE:reason==='worker_lease'?claim.worker.at+LEASE:reason==='retry_backoff'?claim.retryAt:0;
+    return {status:'idle',pending:claim.queue.length,reason,waitMs:Number.isFinite(until)?Math.max(0,until-now()):null,attempts:claim.attempts||0};
+  }
   let live,error,conflict=false;
   try{
     live=await syncGas(job);
@@ -126,5 +130,6 @@ export async function runPilotSync({store=getCharacterDbStore(),syncGas=pilotSyn
     next.value=normalized({...r.value,eventItems:[...live.eventItems.filter(i=>!isPilotArtifact(i)),...r.value.eventItems.filter(isPilotArtifact)]});
     return next;
   });
-  return {status:error?(conflict?'conflict':'retry'):'synced',pending:final.queue.length};
+  const acknowledged=!final.queue.some(q=>q.id===job.id);
+  return {status:error?(conflict?'conflict':'retry'):acknowledged?'synced':'ack_pending',pending:final.queue.length,operation:job.operation,attempts:final.attempts||0,...(error?{reason:conflict?'GAS_STATE_CONFLICT':pilotSyncReason(error),retryInMs:Math.max(0,(final.retryAt||0)-now())}:{})};
 }
