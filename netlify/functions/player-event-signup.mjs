@@ -1,5 +1,5 @@
 import {withPilotOperation} from './_shared/_pilot-equipment-cache-v49.mjs';
-import {isLotta,isPilotEvent,isPilotArtifact,pilotGas,pilotItems,pilotAutoItems} from './_shared/_lotta-equipment-v49.mjs';
+import {isLotta,isPilotEvent,isPilotArtifact,pilotItems,pilotAutoItems} from './_shared/_lotta-equipment-v49.mjs';
 import {
   getStore,
 } from '@netlify/blobs';
@@ -269,7 +269,7 @@ export default async function (
       );
 
 
-    const perform = async (publishSnapshot=()=>{}) => {
+    const perform = async (publishSnapshot=()=>{},serverState) => {
       const event = isLotta(characterId)&&isPilotEvent(initialEvent)
         ? await eventsStore.get(key,{type:'json',consistency:'strong'}) : initialEvent;
       if(isPilotEvent(initialEvent)&&(!event||event.id!==initialEvent.id||!isPilotEvent(event)))
@@ -510,7 +510,7 @@ export default async function (
         .toISOString();
 
 
-    const pilotState=isLotta(characterId)&&isPilotEvent(event)?await pilotGas():null;
+    const pilotState=isLotta(characterId)&&isPilotEvent(event)?serverState:null;
     if(pilotState)publishSnapshot(pilotState);
     const signup = {
 

@@ -560,6 +560,7 @@ export default async function (
       });
     }
 
+    if (isLotta(characterId) && isPilotArtifact(found.item)) return json({ok:false,error:'Тестовый амулет не расходуется'},409);
     if (
       !found.item.areaKey ||
       !found.item.cellA1 ||
@@ -576,7 +577,6 @@ export default async function (
       );
     }
 
-    if (isLotta(characterId) && isPilotArtifact(found.item)) return json({ok:false,error:'Тестовый амулет не расходуется'},409);
     const google =
       await callCharacterService({
         eventId,

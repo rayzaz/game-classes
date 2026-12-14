@@ -303,7 +303,7 @@ export default async function (
         }
       );
 
-    const perform = async (publishSnapshot=()=>{}) => {
+    const perform = async (publishSnapshot=()=>{},serverState) => {
       const event = isLotta(characterId)&&isPilotEvent(initialEvent)
         ? await eventsStore.get(key,{type:'json',consistency:'strong'}) : initialEvent;
       if(isPilotEvent(initialEvent)&&(!event||event.id!==initialEvent.id||!isPilotEvent(event)))
@@ -390,11 +390,18 @@ export default async function (
       Получаем живой инвентарь из Google и сохраняем только
       descriptor тех экземпляров, которые реально существуют сейчас.
     */
-    const pilotState=isLotta(characterId)?await pilotGas():null;
+    const pilotState=isLotta(characterId)?(isPilotEvent(event)?serverState:await pilotGas()):null;
     if(pilotState&&isPilotEvent(event))publishSnapshot(pilotState);
-    const sourceItems = isLotta(characterId)
-      ? pilotItems(pilotState.eventItems,event)
-      : (await loadCharacterData(characterId))?.eventInventoryItems;
+    let sourceItems;
+    if(isLotta(characterId)&&isPilotEvent(event)){
+      // Preserve live validation of ordinary/consumable selections. Managed equipment
+      // is exclusively projected from the durable server state, never a stale sheet.
+      const oldPilotIds=new Set(allLoadoutItems(signup.loadout).filter(isPilotArtifact).map(i=>i.id));
+      const currentPilotIds=new Set(pilotState.eventItems.filter(isPilotArtifact).map(i=>i.id));
+      const needsLegacy=selections.some(i=>!oldPilotIds.has(i.id)&&!currentPilotIds.has(i.id));
+      const legacy=needsLegacy?(await pilotGas()).eventItems.filter(i=>!isPilotArtifact(i)):[];
+      sourceItems=[...legacy,...pilotState.eventItems.filter(isPilotArtifact)];
+    }else sourceItems=isLotta(characterId)?pilotItems(pilotState.eventItems,event):(await loadCharacterData(characterId))?.eventInventoryItems;
     const liveItems =
       Array.isArray(
         sourceItems

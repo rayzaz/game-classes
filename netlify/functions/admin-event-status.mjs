@@ -1,5 +1,5 @@
-import {withPilotOperation} from './_shared/_pilot-equipment-cache-v49.mjs';
-import {LOTTA,isPilotEvent,pilotGas,pilotRefreshLoadout} from './_shared/_lotta-equipment-v49.mjs';
+import {withPilotOperation,requirePilotSynced} from './_shared/_pilot-equipment-cache-v49.mjs';
+import {LOTTA,isPilotEvent,pilotRefreshLoadout} from './_shared/_lotta-equipment-v49.mjs';
 import {
   getStore,
 } from '@netlify/blobs';
@@ -309,7 +309,7 @@ export default async function (
 
     // Serialize the pilot start with equip/unequip. Other event paths remain unchanged.
     if(isPilotEvent(event)){
-      await withPilotOperation(async()=>{
+      await withPilotOperation(async(_publish,serverState)=>{
         const latest=await store.get(key,{type:'json',consistency:'strong'});
         if(!latest||latest.id!==event.id||latest.status!==event.status||!isPilotEvent(latest)){
           const e=Error('Статус тестового ивента изменился. Обновите страницу.');e.code='PILOT_BUSY';throw e;
@@ -320,7 +320,7 @@ export default async function (
         const signup=await signups.get(signupKey,{type:'json',consistency:'strong'});
         let live;
         if(status==='active'&&signup?.status==='registered'){
-          live=await pilotGas();
+          live=requirePilotSynced(serverState);
           const loadout=pilotRefreshLoadout(signup.loadout,live.eventItems,event);
           await signups.setJSON(signupKey,{...signup,loadout,updatedAt:new Date().toISOString()});
         }

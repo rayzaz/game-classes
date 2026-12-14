@@ -1,65 +1,130 @@
-// Isolated Lotta snapshot in Character DB, not a financial or canonical character write.
-// A single ETag-guarded record prevents an older read from replacing a newer confirmed mutation.
+// V4.9.4: authoritative pilot state and durable outbox in one ETag-protected blob.
+// The sheet is a mirror of managed equipment. Never discard an unconfirmed intent.
 import {randomUUID} from 'node:crypto';
-import {pilotGas,LOTTA,isPilotInstance,validPilotState} from './_lotta-equipment-v49.mjs';
+import {pilotGas,pilotSyncGas,LOTTA,PILOT_ID,isPilotInstance,isPilotArtifact,validPilotState} from './_lotta-equipment-v49.mjs';
+import {samples} from './_artifact-pilot-samples-v492.mjs';
 import {getCharacterDbStore} from '../_character-db/store.mjs';
 const KEY='equipment-v49/'+LOTTA;
-export const TTL=60_000;
-const PENDING_MAX=10*60_000;
+const LEASE=10*60_000, MAX_QUEUE=32;
 const opts={type:'json',consistency:'strong'};
-const valid=validPilotState;
-const condition=current=>current?.etag?{onlyIfMatch:current.etag}:{onlyIfNew:true};
-const checked=current=>{if(current&&!current.etag)throw Error('Серверное хранилище не подтвердило версию экипировки');return current;};
-const get=async store=>checked(await store.getWithMetadata(KEY,opts));
-function isPending(record,now){return !!record?.pending&&(!Number.isFinite(Number(record.startedAt))||now()-Number(record.startedAt)<PENDING_MAX);}
-function busy(){const e=Error('Экипировка обновляется другой операцией. Повторите после её окончания.');e.code='PILOT_BUSY';return e;}
-// Admin participant listings remain Blob-only: no new Google request.
+const condition=c=>c?{onlyIfMatch:c.etag}:{onlyIfNew:true};
+const fail=(message,code='PILOT_BUSY')=>Object.assign(Error(message),{code});
+const busy=()=>fail('Экипировка обновляется другой операцией. Повторите после её окончания.');
+const alive=(lease,now)=>!!lease&&(!Number.isFinite(lease.at)||now()-lease.at<LEASE);
+const get=async store=>{const c=await store.getWithMetadata(KEY,opts);if(c&&!c.etag)throw Error('Не подтверждена версия экипировки');return c;};
+async function put(store,c,data){const r=await store.setJSON(KEY,data,condition(c));if(r?.modified===true&&r.etag)return true;if(r?.modified===false)return false;throw Error('Не подтверждена запись экипировки');}
+const sig=v=>JSON.stringify(v.items.map(i=>[i.instanceId,i.equipped]).sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0));
+const slotOf=i=>i.instanceId===PILOT_ID?'equipment.headNeck':samples.find(s=>s.instanceId===i.instanceId)?.slotKey;
+const limit={'equipment.headNeck':3,'equipment.torso':5,'equipment.shouldersArms':4,'equipment.belt':5,'equipment.back':3,'equipment.legsShoes':4};
+const category={'equipment.headNeck':'Голова / шея','equipment.torso':'Торс','equipment.shouldersArms':'Плечи / руки','equipment.belt':'Пояс','equipment.back':'Спина','equipment.legsShoes':'Ноги / обувь'};
+function normalized(value){
+  if(!validPilotState(value))throw Error('Некорректный снимок экипировки');
+  const items=value.items.map(i=>({...i}));
+  const eventItems=value.eventItems.filter(i=>!isPilotArtifact(i));
+  for(const i of items.filter(i=>i.equipped)){
+    const areaKey=slotOf(i),spec=samples.find(s=>s.instanceId===i.instanceId);
+    if(!areaKey)throw Error('Недопустимый слот');
+    eventItems.push({id:'v494:'+i.instanceId,instanceId:i.instanceId,name:i.name,displayName:spec?'ТЕСТ — '+spec.label:i.name,category:category[areaKey],areaKey,group:'equipment',availableQuantity:1,pilotArtifact:true});
+  }
+  return {ok:true,characterId:LOTTA,pilot:true,items,eventItems};
+}
+function change(value,op,id){
+  const item=value.items.find(i=>i.instanceId===id),slot=item&&slotOf(item);
+  if(!item||!slot||item.equippable===false)throw fail('Артефакт не найден или не экипируется','PILOT_INVALID');
+  if(item.equipped===(op==='equip'))return value;
+  if(op==='equip'){
+    // Physical capacity, not a new game balance rule. Sheet still checks actual cells.
+    const used=value.eventItems.filter(i=>i.group==='equipment'&&i.areaKey===slot).length;
+    if(used>=limit[slot])throw fail('Нет свободного места в категории','PILOT_INVALID');
+  }
+  const items=value.items.map(i=>i.instanceId===id?{...i,equipped:op==='equip'}:i);
+  // Rebuild managed descriptors from desired state; legacy descriptors remain untouched.
+  const old=value.eventItems.filter(i=>!isPilotArtifact(i));
+  const provisional={...value,items,eventItems:old};
+  for(const i of items.filter(i=>i.equipped))provisional.eventItems.push({id:'v494:'+i.instanceId,instanceId:i.instanceId,name:i.name,group:'equipment',areaKey:slotOf(i),availableQuantity:1,pilotArtifact:true});
+  return normalized(provisional);
+}
+function verify(r){
+  if(r?.schemaVersion!==2||!validPilotState(r.value)||!validPilotState(r.confirmed)||!Array.isArray(r.queue)||r.queue.length>MAX_QUEUE)throw Error('Повреждено серверное состояние экипировки');
+  let expected=sig(r.confirmed);const ids=new Set();
+  for(const q of r.queue){if(!q||typeof q.id!=='string'||ids.has(q.id)||!['equip','unequip'].includes(q.operation)||!isPilotInstance(q.instanceId)||q.before!==expected||typeof q.after!=='string')throw Error('Повреждена очередь экипировки');const pairs=JSON.parse(expected),item=pairs.find(i=>i[0]===q.instanceId);if(!item||item[1]===(q.operation==='equip'))throw Error('Некорректный переход очереди');item[1]=q.operation==='equip';if(JSON.stringify(pairs)!==q.after)throw Error('Некорректная цель очереди');ids.add(q.id);expected=q.after;}
+  if(expected!==sig(r.value))throw Error('Очередь не соответствует экипировке');
+  if(r.worker&&r.worker.jobId!==r.queue[0]?.id)throw Error('Повреждена блокировка синхронизации');
+  return r;
+}
+const view=r=>({...r.value,sync:{pending:r.queue.length,status:r.conflict?'conflict':r.lastError?'retry':r.queue.length?'pending':'synced',lastSyncedAt:r.lastSyncedAt||null}});
+function newRecord(v,now){const value=normalized(v);return {schemaVersion:2,value,confirmed:value,queue:[],lastSyncedAt:now(),revision:0};}
+async function ensure(store,gas,now){
+  for(let n=0;n<6;n++){
+    const c=await get(store),r=c?.data;
+    if(r?.schemaVersion===2)return {c,r:verify(r)};
+    if(r&&r.schemaVersion!==1)throw Error('Неизвестный формат экипировки');
+    if(r?.pending)throw busy(); // No migration over an old in-flight operation; manual review required.
+    const value=await gas();const next=newRecord(value,now);
+    if(await put(store,c,next))continue;
+  }throw busy();
+}
+async function edit(store,fn){for(let n=0;n<12;n++){const c=await get(store),r=verify(c?.data),next=fn(r);if(!next)return r;if(await put(store,c,next))return next;}throw busy();}
 export async function peekPilotCache({store=getCharacterDbStore()}={}){
-  try{const record=(await get(store))?.data;return !record?.pending&&valid(record?.value)?record.value:null;}
-  catch(e){console.warn('pilot cached view unavailable',e?.message);return null;}
+  try{const c=await get(store);return c?.data?.schemaVersion===2?view(verify(c.data)):null;}catch(e){console.warn('V494 cached view unavailable',e?.message);return null;}
 }
 export async function readPilotCache({fresh=false,store=getCharacterDbStore(),gas=pilotGas,now=Date.now}={}){
-  let current, cacheReadable=true;
-  try{current=await get(store);}catch(e){cacheReadable=false;console.warn('pilot cache read failed',e?.message);}
-  const record=current?.data;
-  if(!fresh&&!record?.pending&&valid(record?.value)&&now()-record.savedAt>=0&&now()-record.savedAt<TTL)return record.value;
-  const started=now();
-  const value=await gas();
-  if(!valid(value))throw Error('Некорректный снимок экипировки');
-  try{
-    // Never publish over a write that began after this read. Expired pending markers
-    // may be replaced after 10 minutes by a newly verified live snapshot.
-    if(cacheReadable&&!isPending(record,now))await store.setJSON(KEY,{schemaVersion:1,savedAt:started,value},condition(current));
-  }catch(e){console.warn('pilot cache write failed',e?.message);}
-  return value;
+  const {c,r}=await ensure(store,gas,now);
+  if(!fresh||r.queue.length||alive(r.lock,now)||r.worker)return view(r);
+  const next=normalized(await gas());
+  // A manual refresh imports sheet changes only when there are no unsynced operations.
+  const updated={...r,value:next,confirmed:next,lastSyncedAt:now(),revision:r.revision+1};
+  if(await put(store,c,updated))return view(updated);
+  return view(verify((await get(store)).data));
 }
-// All participating server mutations use the same CAS marker. GAS still owns the
-// authoritative equipment write; this is not a distributed database transaction.
-export async function withPilotOperation(run,{store=getCharacterDbStore(),now=Date.now}={}){
-  let claim;
-  for(let n=0;n<4;n++){
-    const current=await get(store);
-    if(isPending(current?.data,now))throw busy();
-    const marker={schemaVersion:1,pending:true,token:randomUUID(),startedAt:now()};
-    const result=await store.setJSON(KEY,marker,condition(current));
-    if(result?.modified===true&&result.etag){claim={etag:result.etag,marker};break;}
-    if(result?.modified!==false)throw Error('Не подтверждена блокировка экипировки');
-  }
-  if(!claim)throw busy();
-  let value,snapshot;
-  try{value=await run(fresh=>{if(valid(fresh))snapshot=fresh;});return value;}
-  finally{
-    // On an ambiguous GAS error leave no old snapshot. On success save the
-    // confirmed state immediately. Never overwrite another request's marker.
-    const confirmed=valid(value)?value:snapshot;
-    const next=valid(confirmed)?{schemaVersion:1,savedAt:now(),value:confirmed}:{schemaVersion:1,savedAt:0};
-    try{
-      const result=await store.setJSON(KEY,next,{onlyIfMatch:claim.etag});
-      if(result?.modified!==true)console.warn('pilot cache release not confirmed');
-    }catch(e){console.warn('pilot cache release failed',e?.message);}
-  }
+export async function withPilotOperation(run,{store=getCharacterDbStore(),gas=pilotGas,now=Date.now}={}){
+  await ensure(store,gas,now);
+  const token=randomUUID();
+  const claim=await edit(store,r=>{if(alive(r.lock,now))throw busy();return {...r,lock:{token,at:now()}};});
+  try{return await run(()=>{},view(claim),token);}
+  finally{try{await edit(store,r=>{if(r.lock?.token!==token)return null;const next={...r};delete next.lock;return next;});}catch(e){console.error('V494 lock release failed',e?.message);}}
 }
 export async function mutatePilotCache(operation,instanceId,{store=getCharacterDbStore(),gas=pilotGas,assertUnlocked=async()=>{},now=Date.now}={}){
-  if(!['equip','unequip'].includes(operation)||!isPilotInstance(instanceId))throw Error('Недопустимая операция экипировки');
-  return withPilotOperation(async()=>{await assertUnlocked();return gas(operation,instanceId);},{store,now});
+  if(!['equip','unequip'].includes(operation)||!isPilotInstance(instanceId))throw fail('Недопустимая операция экипировки','PILOT_INVALID');
+  return withPilotOperation(async(_publish,_state,token)=>{
+    await assertUnlocked();
+    const r=await edit(store,r=>{
+      if(r.lock?.token!==token)throw busy();
+      if(r.conflict)throw fail('Конфликт синхронизации с таблицей. Требуется проверка администратора.','PILOT_SYNC');
+      const value=change(r.value,operation,instanceId);if(value===r.value)return null;
+      if(r.queue.length>=MAX_QUEUE)throw fail('Очередь заполнена. Дождитесь синхронизации.','PILOT_SYNC');
+      const job={id:randomUUID(),operation,instanceId,before:sig(r.value),after:sig(value),createdAt:now()};
+      return {...r,value,queue:[...r.queue,job],revision:r.revision+1};
+    });return view(r);
+  },{store,gas,now});
+}
+export function requirePilotSynced(value){if(value?.sync?.status!=='synced'||value.sync.pending)throw fail('Дождитесь синхронизации экипировки с таблицей перед началом ивента.','PILOT_BUSY');return value;}
+// One FIFO job per scheduled invocation. Failed / timed-out calls retain the intent.
+// Sheet-side compare-and-apply makes retry after an ambiguous response idempotent.
+export async function runPilotSync({store=getCharacterDbStore(),syncGas=pilotSyncGas,now=Date.now}={}){
+  const c=await get(store);if(c?.data?.schemaVersion!==2)return {status:'not_initialized'};
+  const token=randomUUID();let job;
+  const claim=await edit(store,r=>{
+    job=undefined;
+    if(!r.queue.length||alive(r.lock,now)||alive(r.worker,now)||(r.retryAt||0)>now())return null;
+    job=r.queue[0];return {...r,worker:{token,at:now(),jobId:job.id}};
+  });
+  if(!job||claim.worker?.token!==token)return {status:'idle',pending:claim.queue.length};
+  let live,error,conflict=false;
+  try{
+    live=await syncGas(job);
+    if(!validPilotState(live))throw Error('Некорректный ответ синхронизации');
+    conflict=live.syncConflict===true||sig(live)!==job.after;
+    if(conflict)throw Error('Состояние таблицы отличается от ожидаемого');
+  }catch(e){error=e;}
+  const final=await edit(store,r=>{
+    if(r.worker?.token!==token||r.queue[0]?.id!==job.id)return null;
+    const next={...r};delete next.worker;
+    if(error){next.lastError=true;next.conflict=conflict||!!r.conflict;next.attempts=(r.attempts||0)+1;next.retryAt=now()+Math.min(300_000,15_000*2**Math.min(next.attempts,5));return next;}
+    next.confirmed=normalized(live);next.queue=r.queue.slice(1);next.lastSyncedAt=now();next.attempts=0;delete next.retryAt;delete next.lastError;delete next.conflict;
+    // Preserve all accepted later intents; refresh only legacy descriptors from the sheet.
+    next.value=normalized({...r.value,eventItems:[...live.eventItems.filter(i=>!isPilotArtifact(i)),...r.value.eventItems.filter(isPilotArtifact)]});
+    return next;
+  });
+  return {status:error?(conflict?'conflict':'retry'):'synced',pending:final.queue.length};
 }

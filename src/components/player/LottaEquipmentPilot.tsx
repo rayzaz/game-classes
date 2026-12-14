@@ -14,6 +14,7 @@ export default function LottaEquipmentPilot({onChanged,eventView=false,inventory
   const [busy,setBusy]=useState(true);
   const [pendingItem,setPendingItem]=useState<string|undefined>();
   const [error,setError]=useState('');
+  const [sync,setSync]=useState<{pending:number;status:string}|null>(null);
   const pending=useRef(false);
   async function request(operation:'read'|'equip'|'unequip',instanceId?:string,fresh=false){
     if(pending.current)return;
@@ -21,7 +22,7 @@ export default function LottaEquipmentPilot({onChanged,eventView=false,inventory
     try{
       const response=await fetch('/.netlify/functions/lotta-equipment-v49',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({characterId:'lotta-farren',operation,instanceId,fresh})});
       const out=await response.json();if(!response.ok||!out.ok||!Array.isArray(out.items))throw Error(out.error||'Не удалось обновить экипировку');
-      setItems(out.items);setLoaded(true);setLocked(!!out.locked);
+      setItems(out.items);setLoaded(true);setLocked(!!out.locked);setSync(out.sync||null);
       if(eventView||operation!=='read'||fresh){
         if(!Array.isArray(out.eventItems))throw Error('Не получен обновлённый набор артефактов');
         onChanged?.(out.eventItems);
@@ -29,7 +30,8 @@ export default function LottaEquipmentPilot({onChanged,eventView=false,inventory
     }catch(e){setError(e instanceof Error?e.message:String(e));}finally{pending.current=false;setBusy(false);setPendingItem(undefined);}
   }
   useEffect(()=>{void request('read');},[]);
-  const action=(item:Item)=>item.equippable===false?<small>Не экипируется</small>:<button type="button" className="nero-button" disabled={busy||locked||!!error} onClick={()=>void request(item.equipped?'unequip':'equip',item.instanceId)}>{pendingItem===item.instanceId?(item.equipped?'Снимаем…':'Надеваем…'):(item.equipped?'Снять':'Надеть')}</button>;
+  useEffect(()=>{if(!sync?.pending)return;const id=window.setInterval(()=>{if(!pending.current)void request('read');},15000);return ()=>window.clearInterval(id);},[sync?.pending]);
+  const action=(item:Item)=>item.equippable===false?<small>Не экипируется</small>:<button type="button" className="nero-button" disabled={busy||locked||!!error||sync?.status==='conflict'} onClick={()=>void request(item.equipped?'unequip':'equip',item.instanceId)}>{pendingItem===item.instanceId?(item.equipped?'Снимаем…':'Надеваем…'):(item.equipped?'Снять':'Надеть')}</button>;
   const managed=(item:Item,storage=false)=>{
     const entry=item.artifact;
     if(entry)return <ArtifactCard key={item.instanceId} item={entry} test onOpen={()=>setDetail(entry.id)}><small>{item.equipped?'Надет':'В хранилище'}</small>{storage&&item.equipped?null:action(item)}</ArtifactCard>;
@@ -42,7 +44,8 @@ export default function LottaEquipmentPilot({onChanged,eventView=false,inventory
     <section className="nero-panel" aria-label="Экипировка персонажа">
       <h3>Экипировка персонажа</h3>
       <p>Пилот Лотты: тестовые артефакты не дают бонусов. {eventView?'Надетые тестовые артефакты автоматически берутся на тестовый ивент.':''}</p>
-      {pendingItem&&<p role="status">Сохраняем экипировку в таблице…</p>}
+      {pendingItem&&<p role="status">Сохраняем экипировку на сервере…</p>}
+      {sync?.status==='conflict'?<p role="alert">Конфликт синхронизации с таблицей. Изменения сохранены на сервере; требуется проверка администратора.</p>:sync?.pending?<p role="status">Сохранено на сервере. {sync.status==='retry'?'Повторяем синхронизацию':'Синхронизация с таблицей'}: {sync.pending}.</p>:sync?<small>Синхронизировано с таблицей.</small>:null}
       {error&&<p role="alert">{error}</p>}
       {locked&&<p>Ивент начался: экипировка зафиксирована.</p>}
       <div className="nero-inventory-grid">{slots.map(([key,category,icon])=>{

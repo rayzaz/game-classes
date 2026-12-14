@@ -51,15 +51,22 @@ export function pilotRefreshLoadout(loadout,items,event) {
   if([...equipment,...inventory].filter(i=>!i.consumedAt).reduce((n,i)=>n+Math.max(1,Number(i.selectedQuantity)||1),0)>60)throw Error('Снаряжение Лотты превышает лимит 60 единиц');
   return {equipment,inventory};
 }
-export async function pilotGas(operation='read',instanceId,fetcher=fetch,env=process.env) {
-  if(!['read','equip','unequip'].includes(operation))throw Error('Недопустимая операция');
-  if(operation!=='read'&&!isPilotInstance(instanceId))throw Error('Недопустимый экземпляр');
+async function gasRequest(payload,fetcher,env){
   const url=env.CHARACTER_SERVICE_URL,writeSecret=env.CHARACTER_WRITE_SECRET;
   if(!url||!writeSecret)throw Error('Сервис экипировки не настроен');
-  const r=await fetcher(url,{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},cache:'no-store',redirect:'follow',body:JSON.stringify({action:'v49-lotta-equipment',writeSecret,characterId:LOTTA,operation,instanceId})});
+  const r=await fetcher(url,{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},cache:'no-store',redirect:'follow',body:JSON.stringify({action:'v49-lotta-equipment',writeSecret,characterId:LOTTA,...payload})});
   let out;try{out=await r.json();}catch{throw Error('Сервис экипировки вернул некорректный ответ');}
   if(!r.ok||!validPilotState(out))throw Error('Сервис экипировки не подтвердил операцию. Обновите состояние и проверьте таблицу.');
   return out;
+}
+export async function pilotGas(operation='read',instanceId,fetcher=fetch,env=process.env) {
+  if(!['read','equip','unequip'].includes(operation))throw Error('Недопустимая операция');
+  if(operation!=='read'&&!isPilotInstance(instanceId))throw Error('Недопустимый экземпляр');
+  return gasRequest({operation,instanceId},fetcher,env);
+}
+export async function pilotSyncGas(job,fetcher=fetch,env=process.env){
+  if(!['equip','unequip'].includes(job.operation)||!isPilotInstance(job.instanceId)||typeof job.before!=='string'||typeof job.after!=='string')throw Error('Недопустимая операция синхронизации');
+  return gasRequest({operation:'sync494',instanceId:job.instanceId,desiredOperation:job.operation,before:job.before,after:job.after},fetcher,env);
 }
 // Check the existing Lotta signups only. No writes in this function.
 export async function hasActivePilot(signups,events) {
