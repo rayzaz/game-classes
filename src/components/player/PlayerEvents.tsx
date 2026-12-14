@@ -221,6 +221,7 @@ type LoadoutResponse = {
 
 type Props = {
   onBack: () => void;
+  onOpenInventory?: () => void;
   characterId?: string;
   adminView?: boolean;
 };
@@ -1923,6 +1924,7 @@ function HistoryCard({
 
 export default function PlayerEvents({
   onBack,
+  onOpenInventory,
   characterId = '',
   adminView = false,
 }: Props) {
@@ -2647,7 +2649,7 @@ export default function PlayerEvents({
       }
 
 
-      {!loading && !error && themeCharacterId === 'lotta-farren' ? <LottaEquipmentPilot eventView onChanged={applyPilotEquipment}/> : null}
+      {!loading && !error && themeCharacterId === 'lotta-farren' ? <LottaEquipmentPilot eventView onChanged={applyPilotEquipment} onOpenInventory={onOpenInventory}/> : null}
 
       {/* =========================
           ЗАГРУЗКА

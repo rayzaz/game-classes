@@ -78,12 +78,12 @@ const GAS_ERRORS=new Map([
 const GAS_CODES=new Set([...GAS_ERRORS.values(),'GAS_URL_MISSING','GAS_SECRET_MISSING','GAS_FETCH_FAILED','GAS_TIMEOUT','GAS_NON_JSON','GAS_REJECTED','GAS_INVALID_STATE','GAS_WRITE_UNCONFIRMED','GAS_STATE_CONFLICT','GAS_UNKNOWN_ERROR']);
 const gasFailure=(reason)=>Object.assign(Error('Сервис экипировки не подтвердил операцию ('+reason+')'),{pilotGasReason:reason});
 export function pilotSyncReason(error){const c=error?.pilotGasReason;return GAS_CODES.has(c)||(typeof c==='string'&&/^GAS_HTTP_[1-5][0-9]{2}$/.test(c))?c:'GAS_UNKNOWN_ERROR';}
-async function gasRequest(payload,fetcher,env){
+async function gasRequest(payload,fetcher,env,syncTimeoutMs=22000){
   const url=String(env.CHARACTER_SERVICE_URL||'').trim(),writeSecret=String(env.CHARACTER_WRITE_SECRET||'').trim();
   if(!url)throw gasFailure('GAS_URL_MISSING');
   if(!writeSecret)throw gasFailure('GAS_SECRET_MISSING');
   let r;
-  try{r=await fetcher(url,{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},cache:'no-store',redirect:'follow',body:JSON.stringify({action:'v49-lotta-equipment',writeSecret,characterId:LOTTA,...payload}),...(payload.operation==='sync494'?{signal:AbortSignal.timeout(22000)}:{})});}
+  try{r=await fetcher(url,{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},cache:'no-store',redirect:'follow',body:JSON.stringify({action:'v49-lotta-equipment',writeSecret,characterId:LOTTA,...payload}),...(payload.operation==='sync494'?{signal:AbortSignal.timeout(syncTimeoutMs)}:{})});}
   catch(e){throw gasFailure(['AbortError','TimeoutError'].includes(e?.name)?'GAS_TIMEOUT':'GAS_FETCH_FAILED');}
   if(!r.ok)throw gasFailure(Number.isInteger(r.status)&&r.status>=100&&r.status<=599?'GAS_HTTP_'+r.status:'GAS_REJECTED');
   let out;try{out=await r.json();}catch(e){throw gasFailure(['AbortError','TimeoutError'].includes(e?.name)?'GAS_TIMEOUT':'GAS_NON_JSON');}
@@ -96,9 +96,10 @@ export async function pilotGas(operation='read',instanceId,fetcher=fetch,env=pro
   if(operation!=='read'&&!isPilotInstance(instanceId))throw Error('Недопустимый экземпляр');
   return gasRequest({operation,instanceId},fetcher,env);
 }
-export async function pilotSyncGas(job,fetcher=fetch,env=process.env){
+export async function pilotSyncGas(job,fetcher=fetch,env=process.env,timeoutMs=22000){
+  if(!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>22000)throw Error('Недопустимый таймаут синхронизации');
   if(!['equip','unequip'].includes(job.operation)||!isPilotInstance(job.instanceId)||typeof job.before!=='string'||typeof job.after!=='string')throw Error('Недопустимая операция синхронизации');
-  return gasRequest({operation:'sync494',instanceId:job.instanceId,desiredOperation:job.operation,before:job.before,after:job.after},fetcher,env);
+  return gasRequest({operation:'sync494',instanceId:job.instanceId,desiredOperation:job.operation,before:job.before,after:job.after},fetcher,env,timeoutMs);
 }
 // Check the existing Lotta signups only. No writes in this function.
 export async function hasActivePilot(signups,events) {

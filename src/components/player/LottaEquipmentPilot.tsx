@@ -3,10 +3,10 @@ import {ArtifactCard,ArtifactDescription,ArtifactCatalogBrowser,type ArtifactSum
 type Item={instanceId:string;name:string;category:string;equipped:boolean;catalogId?:string|null;equippable?:boolean;artifact?:ArtifactSummary};
 type Inventory={equipment:{headNeck:string[];torso:string[];shouldersArms:string[];belt:string[];back:string[];legsShoes:string[]};storage:{potions:string[];amulets:string[];securities:string[];miscellaneous:string[]}};
 export type PilotEventItem={id:string;name:string;group:string;category:string;areaKey:string;displayName:string;availableQuantity:number;selectedQuantity:number;pilotArtifact:true};
-type Props={onChanged?:(items:PilotEventItem[])=>void;eventView?:boolean;inventory?:Inventory};
+type Props={onChanged?:(items:PilotEventItem[])=>void;eventView?:boolean;inventory?:Inventory;onOpenInventory?:()=>void};
 const slots=[['headNeck','Голова и шея','🎩'],['torso','Торс','👕'],['shouldersArms','Плечи и руки','🧤'],['belt','Пояс','🪢'],['back','Спина','🧥'],['legsShoes','Ноги и обувь','🥾']] as const;
 const PILOT_NAME='ТЕСТ V49 — не игровой амулет';
-export default function LottaEquipmentPilot({onChanged,eventView=false,inventory}:Props){
+export default function LottaEquipmentPilot({onChanged,eventView=false,inventory,onOpenInventory}:Props){
   const [items,setItems]=useState<Item[]>([]);
   const [detail,setDetail]=useState('');
   const [loaded,setLoaded]=useState(false);
@@ -31,6 +31,7 @@ export default function LottaEquipmentPilot({onChanged,eventView=false,inventory
   }
   useEffect(()=>{void request('read');},[]);
   useEffect(()=>{if(!sync?.pending)return;const id=window.setInterval(()=>{if(!pending.current)void request('read');},15000);return ()=>window.clearInterval(id);},[sync?.pending]);
+  // Event view is strictly read-only; the cabinet owns all mutations.
   const action=(item:Item)=>item.equippable===false?<small>Не экипируется</small>:<button type="button" className="nero-button" disabled={busy||locked||!!error||sync?.status==='conflict'} onClick={()=>void request(item.equipped?'unequip':'equip',item.instanceId)}>{pendingItem===item.instanceId?(item.equipped?'Снимаем…':'Надеваем…'):(item.equipped?'Снять':'Надеть')}</button>;
   const managed=(item:Item,storage=false)=>{
     const entry=item.artifact;
@@ -40,10 +41,25 @@ export default function LottaEquipmentPilot({onChanged,eventView=false,inventory
     {storage&&item.equipped?null:action(item)}
   </div>;};
   const legacy=(values:string[]|undefined)=>(values||[]).filter(v=>!loaded||(v!==PILOT_NAME&&!/^ТЕСТ V49 — ART-\d{4}$/.test(v))).map((v,i)=><div className="nero-item" key={'legacy-'+i}>{v}</div>);
+  if(eventView)return <section className="nero-panel" aria-label="Текущая экипировка">
+    <h3>Текущая экипировка</h3>
+    <p>Надетые тестовые артефакты автоматически учитываются на тестовых ивентах. После старта действует зафиксированный набор в карточке ивента.</p>
+    {error&&<p role="alert">{error}</p>}
+    {sync?.status==='conflict'?<p role="alert">Конфликт синхронизации с таблицей. Требуется проверка администратора.</p>:sync?.pending?<p role="status">Синхронизация с таблицей: {sync.pending}.</p>:sync?<small>Синхронизировано с таблицей.</small>:null}
+    {locked&&<p>Ивент начался: экипировка зафиксирована.</p>}
+    <div className="nero-inventory-grid">{slots.map(([key,category,icon])=>{
+      const current=items.filter(i=>i.category===category&&i.equipped);
+      return <article className="nero-inventory-card" key={key}><div className="nero-inventory-title"><span>{icon}</span><span>{category}</span></div>
+        {current.length?current.map(i=><div className="nero-item" key={i.instanceId}>{i.artifact?.name||i.name}</div>):<div className="nero-empty">{!loaded?(error?'Не загружено':'Загрузка…'):'Пусто'}</div>}
+      </article>;
+    })}</div>
+    {onOpenInventory&&<button type="button" className="nero-button" onClick={onOpenInventory}>Открыть инвентарь</button>}
+    <button type="button" className="nero-button" disabled={busy} onClick={()=>void request('read')}>{busy?'Обновляем…':'Обновить'}</button>
+  </section>;
   return <>
     <section className="nero-panel" aria-label="Экипировка персонажа">
       <h3>Экипировка персонажа</h3>
-      <p>Пилот Лотты: тестовые артефакты не дают бонусов. {eventView?'Надетые тестовые артефакты автоматически берутся на тестовый ивент.':''}</p>
+      <p>Пилот Лотты: тестовые артефакты не дают бонусов.</p>
       {pendingItem&&<p role="status">Сохраняем экипировку на сервере…</p>}
       {sync?.status==='conflict'?<p role="alert">Конфликт синхронизации с таблицей. Изменения сохранены на сервере; требуется проверка администратора.</p>:sync?.pending?<p role="status">Сохранено на сервере. {sync.status==='retry'?'Повторяем синхронизацию':'Синхронизация с таблицей'}: {sync.pending}.</p>:sync?<small>Синхронизировано с таблицей.</small>:null}
       {error&&<p role="alert">{error}</p>}
@@ -51,10 +67,9 @@ export default function LottaEquipmentPilot({onChanged,eventView=false,inventory
       <div className="nero-inventory-grid">{slots.map(([key,category,icon])=>{
         const existing=legacy(inventory?.equipment[key]);
         const current=items.filter(i=>i.category===category&&i.equipped);
-        const available=eventView?items.filter(i=>i.category===category&&!i.equipped):[];
         return <article className="nero-inventory-card" key={key}><div className="nero-inventory-title"><span>{icon}</span><span>{category}</span></div>
-          {existing.length+current.length+available.length===0?<div className="nero-empty">{busy&&!loaded?'Загрузка…':eventView?'Нет тестовых артефактов':'Пусто'}</div>:null}
-          {existing}<div className="sira492-grid">{current.map(i=>managed(i))}{available.map(i=>managed(i))}</div>
+          {existing.length+current.length===0?<div className="nero-empty">{busy&&!loaded?'Загрузка…':'Пусто'}</div>:null}
+          {existing}<div className="sira492-grid">{current.map(i=>managed(i))}</div>
         </article>;
       })}</div>
       <button type="button" className="nero-button" disabled={busy} onClick={()=>void request('read',undefined,true)}>{busy?'Обновляем…':'Обновить'}</button>

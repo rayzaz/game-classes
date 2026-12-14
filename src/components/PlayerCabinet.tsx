@@ -1307,6 +1307,7 @@ export default function PlayerCabinet({
     ) {
         return (
             <PlayerEvents
+                onOpenInventory={() => { setCabinetTab('inventory'); setView('cabinet'); }}
                 onBack={
                     () =>
                         setView(

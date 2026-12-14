@@ -133,3 +133,25 @@ export async function runPilotSync({store=getCharacterDbStore(),syncGas=pilotSyn
   const acknowledged=!final.queue.some(q=>q.id===job.id);
   return {status:error?(conflict?'conflict':'retry'):acknowledged?'synced':'ack_pending',pending:final.queue.length,operation:job.operation,attempts:final.attempts||0,...(error?{reason:conflict?'GAS_STATE_CONFLICT':pilotSyncReason(error),retryInMs:Math.max(0,(final.retryAt||0)-now())}:{})};
 }
+
+// V495A: bounded FIFO drain. Each individual job retains the V4941 CAS/lease,
+// compare-and-apply and acknowledged-prefix semantics. No parallel GAS writes.
+// A soft budget leaves headroom for Blob acknowledgement and function teardown.
+export async function runPilotSyncBatch({store=getCharacterDbStore(),syncGas=(job,timeoutMs)=>pilotSyncGas(job,fetch,process.env,timeoutMs),now=Date.now,onResult=()=>{}}={}){
+  const started=now(),deadline=started+25000;
+  let processed=0,last=null,stop='max_jobs';
+  for(let i=0;i<3;i++){
+    const timeoutMs=Math.min(22000,Math.floor(deadline-now()-3000));
+    if(timeoutMs<8000){stop='time_budget';break;}
+    last=await runPilotSync({store,now,syncGas:job=>{
+      const remaining=Math.min(timeoutMs,Math.floor(deadline-now()-3000));
+      if(remaining<1000)throw Object.assign(Error('Sync budget exhausted'),{pilotGasReason:'GAS_TIMEOUT'});
+      return syncGas(job,remaining);
+    }});
+    onResult(last);
+    if(last.status!=='synced'){stop=last.reason||last.status;break;}
+    processed++;
+    if(last.pending===0){stop='empty';break;}
+  }
+  return {processed,pending:last?.pending??null,stop,elapsedMs:now()-started};
+}
