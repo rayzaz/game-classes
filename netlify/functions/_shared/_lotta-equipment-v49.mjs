@@ -1,4 +1,5 @@
 import {samples,sampleIds,sampleNames} from './_artifact-pilot-samples-v492.mjs';
+import {assertOwnedGraph} from './_artifact-ownership-v495b.mjs';
 // Isolated V49 pilot. Never selects a character from untrusted item data.
 export const LOTTA = 'lotta-farren';
 export const PILOT_NAME = 'ТЕСТ V49 — не игровой амулет';
@@ -8,25 +9,33 @@ export const isPilotArtifact = i => i?.pilotArtifact === true || i?.name === PIL
 export const isPilotInstance = id => id===PILOT_ID || sampleIds.has(id);
 export function publicPilotItems(items){return items.map(item=>{
   const sample=samples.find(s=>s.instanceId===item.instanceId);
-  return sample?{...item,artifact:{id:sample.catalogId,name:sample.label,category:sample.category,slotKey:sample.slotKey,rarity:sample.rarity,mechanicsStatus:sample.mechanicsStatus,activeDrop:false}}:item;
+  return sample?{...item,ownerId:LOTTA,artifact:{id:sample.catalogId,name:sample.label,category:sample.category,slotKey:sample.slotKey,rarity:sample.rarity,mechanicsStatus:sample.mechanicsStatus,activeDrop:false}}:{...item,ownerId:LOTTA};
 });}
 // Validate the owned/reference relationship before using an authoritative or cached response.
 export function validPilotState(v){
   if(v?.ok!==true||v.characterId!==LOTTA||v.pilot!==true||!Array.isArray(v.items)||!Array.isArray(v.eventItems))return false;
   const owned=new Map();
   for(const item of v.items){
-    if(!item||!isPilotInstance(item.instanceId)||owned.has(item.instanceId)||typeof item.equipped!=='boolean')return false;
+    if(!item||(item.ownerId!==undefined&&item.ownerId!==LOTTA)||!isPilotInstance(item.instanceId)||owned.has(item.instanceId)||typeof item.equipped!=='boolean')return false;
     const sample=samples.find(s=>s.instanceId===item.instanceId);
-    if(sample?(item.catalogId!==sample.catalogId||item.name!==sample.name||item.category!==sample.category||item.equippable!==!!sample.slotKey||(!sample.slotKey&&item.equipped)):(item.name!==PILOT_NAME||item.category!=='Голова и шея'))return false;
+    if(sample?(item.catalogId!==sample.catalogId||item.name!==sample.name||item.category!==sample.category||item.equippable!==!!sample.slotKey||(!sample.slotKey&&item.equipped)):(item.name!==PILOT_NAME||item.category!=='Голова и шея'||item.catalogId!=null||item.equippable===false))return false;
     owned.set(item.instanceId,item);
   }
   const equipped=new Set();
   for(const item of v.eventItems.filter(isPilotArtifact)){
     const owner=owned.get(item.instanceId);const spec=samples.find(s=>s.instanceId===item.instanceId);
-    if(!owner||!owner.equipped||equipped.has(item.instanceId)||item.name!==owner.name||item.group!=='equipment'||item.areaKey!==(spec?spec.slotKey:'equipment.headNeck')||item.availableQuantity!==1)return false;
+    if(!owner||(item.ownerId!==undefined&&item.ownerId!==LOTTA)||!owner.equipped||equipped.has(item.instanceId)||item.name!==owner.name||item.group!=='equipment'||item.areaKey!==(spec?spec.slotKey:'equipment.headNeck')||item.availableQuantity!==1)return false;
     equipped.add(item.instanceId);
   }
-  return [...owned.values()].every(item=>item.equipped===equipped.has(item.instanceId));
+  if(![...owned.values()].every(item=>item.equipped===equipped.has(item.instanceId)))return false;
+  // Bridge the existing pilot identities into the shared ownership graph in memory.
+  // Do not migrate, duplicate or alter the durable V494 document or GAS references.
+  try{
+    return assertOwnedGraph(LOTTA,v.items.map(i=>({...i,ownerId:LOTTA,catalogId:i.catalogId??null})),v.eventItems.filter(isPilotArtifact).map(i=>({ownerId:LOTTA,instanceId:i.instanceId,slotKey:i.areaKey})),i=>{
+      const spec=samples.find(s=>s.instanceId===i.instanceId);
+      return spec?{catalogId:spec.catalogId,slotKey:spec.slotKey}:i.instanceId===PILOT_ID?{catalogId:null,slotKey:'equipment.headNeck'}:null;
+    });
+  }catch{return false;}
 }
 
 export const isLotta = id => id === LOTTA;
