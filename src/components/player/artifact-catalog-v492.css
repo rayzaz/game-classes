@@ -12,3 +12,11 @@
 @media(max-width:480px){.sira492-description-head{grid-template-columns:minmax(0,1fr)}.sira492-image-large{max-width:220px}.sira492-grid{gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(125px,100%),1fr))}}
 
 dialog.sira492-description{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(760px,94vw);max-height:88dvh;overflow:auto;background:#191623;color:#e9e4f2;border:1px solid #736086;border-radius:16px;padding:20px}dialog.sira492-description::backdrop{background:rgba(8,5,14,.78)}
+
+/* V4.9.3: keep inventory thumbnails square without stretching to fill wide slots. */
+.sira492-grid{grid-template-columns:repeat(auto-fill,minmax(min(140px,100%),min(180px,100%)));align-items:stretch;justify-content:start;gap:10px}
+.sira492-card{box-sizing:border-box;font-size:14px;gap:6px}
+.sira492-card-open{line-height:1.35;flex:1}
+.sira492-card .nero-button{margin-top:auto;min-height:36px;padding:8px 10px;font-size:13px}
+.sira492-card .sira492-placeholder span{font-size:30px}
+@media(max-width:480px){.sira492-grid{grid-template-columns:repeat(auto-fill,minmax(min(120px,100%),min(155px,100%)));gap:8px}}

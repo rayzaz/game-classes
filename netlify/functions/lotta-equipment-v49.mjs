@@ -18,9 +18,12 @@ export default async function(request){
       return json({ok:true,items:publicPilotItems(result.items),eventItems:publicEventItems(result.eventItems),locked});
     }
     // Recheck after obtaining the shared marker, not before waiting for it.
+    const started=Date.now();let lockCheckMs=0;
     const result=await mutatePilotCache(body.operation,body.instanceId,{assertUnlocked:async()=>{
-      if(await checkLocked()){const e=Error('Тестовый ивент уже начался. Снаряжение зафиксировано.');e.code='PILOT_LOCKED';throw e;}
+      const t=Date.now(),locked=await checkLocked();lockCheckMs=Date.now()-t;
+      if(locked){const e=Error('Тестовый ивент уже начался. Снаряжение зафиксировано.');e.code='PILOT_LOCKED';throw e;}
     }});
+    console.info('V493 EQUIPMENT NETLIFY '+JSON.stringify({operation:body.operation,lockCheckMs,totalMs:Date.now()-started}));
     return json({ok:true,items:publicPilotItems(result.items),eventItems:publicEventItems(result.eventItems),locked:false});
   }catch(e){console.error('lotta-equipment-v49:',e?.message);return json({ok:false,error:e?.message||'Не удалось получить экипировку'},['PILOT_BUSY','PILOT_LOCKED'].includes(e?.code)?409:500);}
 }

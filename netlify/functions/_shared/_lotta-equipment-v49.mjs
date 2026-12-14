@@ -64,11 +64,17 @@ export async function pilotGas(operation='read',instanceId,fetcher=fetch,env=pro
 // Check the existing Lotta signups only. No writes in this function.
 export async function hasActivePilot(signups,events) {
   const listed=await signups.list({prefix:'signups/'});
-  for(const blob of listed.blobs.filter(b=>b.key.endsWith('/'+LOTTA))){
-    const signup=await signups.get(blob.key,{type:'json',consistency:'strong'});
-    if(signup?.status!=='registered'||!signup.eventKey)continue;
-    const event=await events.get(signup.eventKey,{type:'json',consistency:'strong'});
-    if(event?.status==='active'&&isPilotEvent(event))return true;
+  const blobs=listed.blobs.filter(b=>b.key.endsWith('/'+LOTTA));
+  // Bounded parallel reads; retain the same fail-closed check before mutation.
+  for(let offset=0;offset<blobs.length;offset+=8){
+    const batch=blobs.slice(offset,offset+8);
+    const active=await Promise.all(batch.map(async blob=>{
+      const signup=await signups.get(blob.key,{type:'json',consistency:'strong'});
+      if(signup?.status!=='registered'||!signup.eventKey)return false;
+      const event=await events.get(signup.eventKey,{type:'json',consistency:'strong'});
+      return event?.status==='active'&&isPilotEvent(event);
+    }));
+    if(active.some(Boolean))return true;
   }
   return false;
 }
