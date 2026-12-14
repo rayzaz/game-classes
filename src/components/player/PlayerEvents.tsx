@@ -1291,6 +1291,7 @@ function EventCard({
   onSaveLoadout,
   adminView,
   pilotCharacter,
+  onOpenInventory,
 }: {
   event: PlayerEvent;
   busy: boolean;
@@ -1299,6 +1300,7 @@ function EventCard({
     EventInventoryItem[];
   adminView: boolean;
   pilotCharacter: boolean;
+  onOpenInventory?: () => void;
 
   onSignup:
     (
@@ -1596,6 +1598,11 @@ function EventCard({
                     <p>Артефактов: {(event.registration?.loadout?.equipment||[]).filter(item=>item.pilotArtifact&&!item.consumedAt).length}</p>
                     {(event.registration?.loadout?.equipment||[]).filter(item=>event.status==='active'||item.pilotArtifact).map(item=><div key={item.id}>✓ {item.displayName||item.name}</div>)}
                     {!(event.registration?.loadout?.equipment||[]).some(item=>item.pilotArtifact)&&<p>Нет надетых артефактов</p>}
+                    {!adminView && onOpenInventory && (
+                      <div className="player-event-loadout-actions">
+                        <button type="button" className="nero-button" onClick={onOpenInventory}>Открыть инвентарь</button>
+                      </div>
+                    )}
                   </div>
                 )}
                 {
@@ -2803,6 +2810,7 @@ export default function PlayerEvents({
                                   adminView
                                 }
                                 pilotCharacter={themeCharacterId==='lotta-farren'}
+                                onOpenInventory={onOpenInventory}
                               />
 
                             )
@@ -2890,6 +2898,7 @@ export default function PlayerEvents({
                                   adminView
                                 }
                                 pilotCharacter={themeCharacterId==='lotta-farren'}
+                                onOpenInventory={onOpenInventory}
                               />
 
                             )
