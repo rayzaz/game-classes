@@ -18,6 +18,7 @@ import AdminNpcs from './AdminNpcs';
 import AdminSpells from './AdminSpells';
 import AdminCharacterEffectsV4 from './AdminCharacterEffectsV4';
 import AdminPushNotifications from './AdminPushNotifications';
+import AdminInventoryReview from './AdminInventoryReview';
 
 import './admin.css';
 import './admin-npcs.css';
@@ -45,7 +46,8 @@ type AdminSection =
   | 'roles'
   | 'calendar'
   | 'push'
-  | 'audit';
+  | 'audit'
+  | 'inventory-review';
 
 
 type SessionUser = {
@@ -79,6 +81,7 @@ const NAV_ITEMS:
       label: 'Персонажи',
       icon: '◇',
     },
+    { id: 'inventory-review', label: 'Инвентари', icon: '◇' },
     {
       id: 'npcs',
       label: 'НПС',
@@ -499,6 +502,10 @@ export default function AdminCabinet({
                   onOpenCharacter
                 }
               />
+            ) : null}
+
+            {section === 'inventory-review' ? (
+              <AdminInventoryReview />
             ) : null}
 
             {section ===
