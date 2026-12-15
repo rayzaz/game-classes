@@ -23,6 +23,7 @@ import AdminInventoryReview from './AdminInventoryReview';
 import './admin.css';
 import './admin-npcs.css';
 import './admin-spells.css';
+import './admin-workspace-v495c5.css';
 
 
 type Props = {
@@ -178,6 +179,7 @@ export default function AdminCabinet({
       ''
     );
 
+  const [draftScope, setDraftScope] = useState('');
   const [
     sessionChecked,
     setSessionChecked
@@ -224,6 +226,7 @@ export default function AdminCabinet({
             result.user.role ===
               'admin'
           ) {
+            setDraftScope(String(result.user.login || ''));
             setOwnCharacterId(
               String(
                 result.user
@@ -388,7 +391,7 @@ export default function AdminCabinet({
 
 
   return (
-    <main className="admin-root">
+    <main className="admin-root sira-admin-c5">
       <div className="admin-shell">
         <header className="admin-topbar admin-topbar-modern">
           <div className="admin-brand">
@@ -426,35 +429,20 @@ export default function AdminCabinet({
         <div className="admin-workspace">
           <aside className="admin-sidebar">
             <nav className="admin-sidebar-nav">
-              {NAV_ITEMS.map(
-                item => (
-                  <button
-                    key={
-                      item.id
-                    }
-                    type="button"
-                    className={`admin-sidebar-button${
-                      section ===
-                      item.id
-                        ? ' active'
-                        : ''
-                    }`}
-                    onClick={() =>
-                      setSection(
-                        item.id
-                      )
-                    }
-                  >
-                    <span aria-hidden="true">
-                      {item.icon}
-                    </span>
-
-                    <strong>
-                      {item.label}
-                    </strong>
-                  </button>
-                )
-              )}
+              {[
+                { title: 'Персонажи', ids: ['characters','inventory-review','npcs','spells','effects','questionnaires'] },
+                { title: 'Игровой мир', ids: ['events','reports','calendar'] },
+                { title: 'Управление', ids: ['roles','push','audit'] },
+              ].map(group => (
+                <div className="sira-admin-navgroup" key={group.title}>
+                  <small>{group.title}</small>
+                  {NAV_ITEMS.filter(item => group.ids.includes(item.id)).map(item => (
+                    <button key={item.id} type="button" className={`admin-sidebar-button${section === item.id ? ' active' : ''}`} aria-current={section === item.id ? 'page' : undefined} onClick={() => setSection(item.id)}>
+                      <span aria-hidden="true">{item.icon}</span><strong>{item.label}</strong>
+                    </button>
+                  ))}
+                </div>
+              ))}
             </nav>
 
             {sessionChecked &&
@@ -505,7 +493,7 @@ export default function AdminCabinet({
             ) : null}
 
             {section === 'inventory-review' ? (
-              <AdminInventoryReview />
+              <AdminInventoryReview characters={characters} draftScope={draftScope} />
             ) : null}
 
             {section ===

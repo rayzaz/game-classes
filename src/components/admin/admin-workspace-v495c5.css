@@ -1,0 +1,13 @@
+/* Compact shell only. Existing section components and business logic unchanged. */
+.admin-root.sira-admin-c5 .admin-shell{width:min(1760px,calc(100% - 32px));padding:16px 0 40px}
+.admin-root.sira-admin-c5 .admin-topbar-modern{padding:10px 16px;min-height:52px;margin-bottom:12px;border-radius:14px;box-shadow:none}
+.admin-root.sira-admin-c5 .admin-workspace{grid-template-columns:195px minmax(0,1fr);gap:12px}
+.admin-root.sira-admin-c5 .admin-sidebar{padding:8px;gap:8px;top:76px;border-radius:14px;box-shadow:none;max-height:calc(100vh - 92px);overflow:auto}
+.admin-root.sira-admin-c5 .admin-sidebar-nav,.sira-admin-navgroup{display:grid;gap:4px;min-width:0}
+.sira-admin-navgroup>small{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--admin-muted);padding:8px 7px 3px}
+.admin-root.sira-admin-c5 .admin-sidebar-button{min-height:34px;padding:4px 7px;gap:7px;border-radius:8px;width:100%;box-shadow:none}
+.admin-root.sira-admin-c5 .admin-sidebar-button>span{width:20px;height:20px;flex:0 0 20px;font-size:12px}
+.admin-root.sira-admin-c5 .admin-sidebar-button strong{font-size:12px;line-height:1.3;white-space:normal;overflow:visible}
+.admin-root.sira-admin-c5 .admin-sidebar-character{padding:7px;margin:0;width:100%}
+@media(max-width:980px){.admin-root.sira-admin-c5 .admin-workspace{grid-template-columns:minmax(0,1fr)}.admin-root.sira-admin-c5 .admin-sidebar{position:static;display:block;max-height:none;overflow:visible}.admin-root.sira-admin-c5 .admin-sidebar-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));min-width:0}.admin-root.sira-admin-c5 .admin-sidebar-character{margin-top:8px;width:auto;min-width:0}}
+@media(max-width:540px){.admin-root.sira-admin-c5 .admin-shell{width:calc(100% - 16px);padding-top:8px}.admin-root.sira-admin-c5 .admin-sidebar-nav{display:flex;overflow:auto;align-items:flex-start;gap:8px}.sira-admin-navgroup{min-width:128px;flex:1 0 128px}.admin-root.sira-admin-c5 .admin-sidebar-button strong{font-size:11px}}
