@@ -22,3 +22,43 @@
 .sirair-row{grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px 12px}.sirair-rowbody{display:grid;gap:4px;min-width:0}.sirair-rowactions{justify-content:flex-end;align-self:start;max-width:170px}.sirair-row>.sirair-editor{grid-column:1/-1}.sirair-rowbody .sirair-rowhead{justify-content:flex-start;gap:10px}.sirair-rowbody>strong{font-size:14px}.sirair-rowbody .sirair-tags{gap:4px}.sirair-rowbody .sirair-tags span{padding:1px 5px}
 @media(min-width:761px){.sirair-owners{position:sticky;top:76px;max-height:calc(100vh - 100px)}.sirair-owner-list{max-height:calc(100vh - 210px)}}
 @media(max-width:540px){.sirair-row{grid-template-columns:minmax(0,1fr)}.sirair-rowactions{justify-content:flex-start;max-width:none}}
+
+/* C.5.1: keep the scroll viewport bounded, never compress its card tracks. */
+.admin-root .sirair .sirair-owner-list {
+  grid-auto-rows: max-content;
+  align-content: start;
+  align-items: start;
+  gap: 6px;
+  min-height: 0;
+  padding: 3px 5px 3px 3px;
+}
+.admin-root .sirair button.sirair-owner {
+  height: auto;
+  min-height: 68px;
+  max-height: none;
+  grid-template-columns: minmax(0,1fr);
+  grid-auto-rows: max-content;
+  align-content: start;
+  align-items: start;
+  justify-items: start;
+  gap: 4px;
+  padding: 9px 10px;
+  overflow: hidden;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.35;
+}
+.admin-root .sirair button.sirair-owner > :is(strong,small,span) {
+  display: block;
+  position: static;
+  max-width: 100%;
+  margin: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  opacity: 1;
+}
+.admin-root .sirair button.sirair-owner > strong {font-size: 14px; font-weight: 750; color: var(--admin-text);}
+.admin-root .sirair button.sirair-owner > :is(small,.sirair-state) {font-size: 12px; color: color-mix(in srgb,var(--admin-text) 80%,var(--admin-panel-strong));}
+.admin-root .sirair button.sirair-owner > .sirair-attention {padding: 3px 6px; border-left: 2px solid #bd8a38; border-radius: 3px; background: color-mix(in srgb,#bd8a38 12%,var(--admin-panel-strong));}
+.admin-root .sirair button.sirair-owner:focus-visible {outline-offset: -2px;}
