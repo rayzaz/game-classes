@@ -4,7 +4,12 @@ export type C8Stock={testOnly:true;ack:number;operations:number;limit:number;ite
 export type C8View={ok:true;owner:'lotta-farren';originalOwned:number;originalEquipped:number;previousOperations:number;stock:C8Stock;sync:{pending:number;status:string;reason?:string|null}};
 export const C8_SAFE_REJECTION=new Set(['C8_CATALOG_LIMIT','C8_NO_EQUIPMENT_SLOT','C8_INSUFFICIENT_AVAILABLE','C8_ROW_UNSAFE','C8_STORAGE_CELL','C8_NOT_EQUIPPED','C8_RESERVE_CLEANUP','C8_JOURNAL_FULL','C8_PILOT_NOT_READY','PILOT_LOCKED','C8_INVALID_OP','ADMIN_REQUIRED']);
 export function newC8Op(type:C8Op['type'],catalogId:string,quantity:number):C8Op{return {id:'C8-'+crypto.randomUUID().replace(/-/g,''),type,catalogId,quantity};}
-export async function callC8(op:C8Op|null):Promise<C8View>{const r=await fetch('/.netlify/functions/lotta-stock-v495c8',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'content-type':'application/json','x-sira-stock':'V495C8'},body:JSON.stringify({approval:'LOTTA_C8_TEST_ONLY',op})});const v=await r.json();if(!r.ok||v.ok!==true||v.owner!=='lotta-farren'||v.stock?.testOnly!==true||!Array.isArray(v.stock.items))throw Error(v.error||'C8_READ_FAILED');return v;}
+export async function callC8(op:C8Op|null):Promise<C8View>{const controller=new AbortController();const timeout=globalThis.setTimeout(()=>controller.abort(),35000);try{const r=await fetch('/.netlify/functions/lotta-stock-v495c8',{method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:{'content-type':'application/json','x-sira-stock':'V495C8'},body:JSON.stringify({approval:'LOTTA_C8_TEST_ONLY',op})});const v=await r.json();if(!r.ok||v.ok!==true||v.owner!=='lotta-farren'||v.stock?.testOnly!==true||!Array.isArray(v.stock.items))throw Error(v.error||'C8_READ_FAILED');return v;}catch(e){if(controller.signal.aborted)throw Error('C8_CLIENT_TIMEOUT');throw e;}finally{globalThis.clearTimeout(timeout);}}
+// Retry only explicit transient lock errors, keeping the exact original operation ID.
+export async function callC8WithLockRetry(op:C8Op,onAttempt:(n:number)=>void=()=>{},send=callC8,pause=(ms:number)=>new Promise<void>(r=>globalThis.setTimeout(r,ms))):Promise<C8View>{
+ for(let attempt=1;attempt<=3;attempt++){onAttempt(attempt);try{return await send(op);}catch(e){const code=e instanceof Error?e.message:String(e);if(attempt===3||!['C8_LOCK_BUSY','PILOT_BUSY'].includes(code))throw e;await pause(attempt*1500);}}
+ throw Error('C8_RETRY_LIMIT');
+}
 // Single explicit, deterministic live test; never auto-start or discard history.
 export async function runC8Smoke(onProgress:(v:C8View,line:string)=>void,isCancelled:()=>boolean=()=>false):Promise<C8View>{
  const need=(x:unknown,msg:string)=>{if(!x)throw Error(msg);};

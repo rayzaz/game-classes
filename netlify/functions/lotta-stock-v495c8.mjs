@@ -12,6 +12,6 @@ export function createHandler({read=()=>peekPilotCache(),mutate=op=>mutatePilotS
  const op=b.op===null?null:c8op(b.op);if(op&&s.role!=='admin'&&['grant','spend'].includes(op.type))return json({ok:false,error:'ADMIN_REQUIRED'},403);
  const v=op?await mutate(op):await read();if(!v||v.stockTrial?.ackCount!==4||v.items.length!==8||!v.stockC7||v.stockC7.ack<1||v.stockC7.items.some(x=>x.quantity!==0))throw Error('C8_PILOT_NOT_READY');
  return json({ok:true,owner:LOTTA,originalOwned:v.items.length,originalEquipped:v.items.filter(x=>x.equipped).length,previousOperations:v.stockC7.ack,stock:v.stockC8,sync:v.sync},200);
- }catch(e){const code=[e?.code,e?.message].find(x=>typeof x==='string'&&/^[A-Z0-9_]{1,60}$/.test(x))||'C8_BLOCKED';return json({ok:false,error:code},409);}
+ }catch(e){const code=(typeof e?.message==='string'&&/^C8_[A-Z0-9_]{1,57}$/.test(e.message)?e.message:null)||[e?.code,e?.message].find(x=>typeof x==='string'&&/^[A-Z0-9_]{1,60}$/.test(x))||'C8_BLOCKED';return json({ok:false,error:code},409);}
 };}
 export default createHandler();
