@@ -1,4 +1,5 @@
 import {samples,sampleIds,sampleNames} from './_artifact-pilot-samples-v492.mjs';
+import {pilotStock} from './_artifact-stock-view-v495c26.mjs';
 import {assertOwnedGraph} from './_artifact-ownership-v495b.mjs';
 // Isolated V49 pilot. Never selects a character from untrusted item data.
 export const LOTTA = 'lotta-farren';
@@ -9,7 +10,8 @@ export const isPilotArtifact = i => i?.pilotArtifact === true || i?.name === PIL
 export const isPilotInstance = id => id===PILOT_ID || sampleIds.has(id);
 export function publicPilotItems(items){return items.map(item=>{
   const sample=samples.find(s=>s.instanceId===item.instanceId);
-  return sample?{...item,ownerId:LOTTA,artifact:{id:sample.catalogId,name:sample.label,category:sample.category,slotKey:sample.slotKey,rarity:sample.rarity,mechanicsStatus:sample.mechanicsStatus,activeDrop:false}}:{...item,ownerId:LOTTA};
+  const stock=pilotStock(item);
+  return sample?{...item,ownerId:LOTTA,stock,artifact:{id:sample.catalogId,name:sample.label,category:sample.category,slotKey:sample.slotKey,rarity:sample.rarity,mechanicsStatus:sample.mechanicsStatus,activeDrop:false}}:{...item,ownerId:LOTTA,stock};
 });}
 // Validate the owned/reference relationship before using an authoritative or cached response.
 export function validPilotState(v){

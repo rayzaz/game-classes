@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {ArtifactCard,ArtifactDescription,ArtifactCatalogBrowser,type ArtifactSummary} from './ArtifactCatalogV492';
-type Item={instanceId:string;name:string;category:string;equipped:boolean;catalogId?:string|null;equippable?:boolean;artifact?:ArtifactSummary};
+type Stock={owned:number;equipped:number;reserved:number;available:number;testOnly:boolean};
+type Item={instanceId:string;name:string;category:string;equipped:boolean;catalogId?:string|null;equippable?:boolean;artifact?:ArtifactSummary;stock?:Stock};
 type Inventory={equipment:{headNeck:string[];torso:string[];shouldersArms:string[];belt:string[];back:string[];legsShoes:string[]};storage:{potions:string[];amulets:string[];securities:string[];miscellaneous:string[]}};
 export type PilotEventItem={id:string;name:string;group:string;category:string;areaKey:string;displayName:string;availableQuantity:number;selectedQuantity:number;pilotArtifact:true};
 type Props={onChanged?:(items:PilotEventItem[])=>void;eventView?:boolean;inventory?:Inventory;onOpenInventory?:()=>void};
@@ -33,12 +34,17 @@ export default function LottaEquipmentPilot({onChanged,eventView=false,inventory
   useEffect(()=>{if(!sync?.pending)return;const id=window.setInterval(()=>{if(!pending.current)void request('read');},15000);return ()=>window.clearInterval(id);},[sync?.pending]);
   // Event view is strictly read-only; the cabinet owns all mutations.
   const action=(item:Item)=>item.equippable===false?<small>Не экипируется</small>:<button type="button" className="nero-button" disabled={busy||locked||!!error||sync?.status==='conflict'} onClick={()=>void request(item.equipped?'unequip':'equip',item.instanceId)}>{pendingItem===item.instanceId?(item.equipped?'Снимаем…':'Надеваем…'):(item.equipped?'Снять':'Надеть')}</button>;
+  // Display only server-provided counts; old deployments need no fallback guesses.
+  const stockLabel=(item:Item)=>item.stock?.testOnly===true&&item.stock.owned===1&&item.stock.equipped===Number(item.equipped)&&item.stock.reserved===0&&item.stock.available===1-Number(item.equipped)
+    ? <small>Во владении: {item.stock.owned} · Надето: {item.stock.equipped} · Свободно: {item.stock.available}</small>:null;
+  const completeStock=loaded&&items.every(i=>i.stock?.testOnly===true&&i.stock.owned===1&&i.stock.equipped===Number(i.equipped)&&i.stock.reserved===0&&i.stock.available===1-Number(i.equipped));
+  const totals=completeStock?items.reduce((a,i)=>({owned:a.owned+i.stock!.owned,equipped:a.equipped+i.stock!.equipped,available:a.available+i.stock!.available}),{owned:0,equipped:0,available:0}):null;
   const managed=(item:Item,storage=false)=>{
     const entry=item.artifact;
-    if(entry)return <ArtifactCard key={item.instanceId} item={entry} test onOpen={()=>setDetail(entry.id)}><small>{item.equipped?'Надет':'В хранилище'}</small>{storage&&item.equipped?null:action(item)}</ArtifactCard>;
+    if(entry)return <ArtifactCard key={item.instanceId} item={entry} test onOpen={()=>setDetail(entry.id)}><small>{item.equipped?'Надет':'В хранилище'}</small>{storage&&stockLabel(item)}{storage&&item.equipped?null:action(item)}</ArtifactCard>;
     return <div className="nero-item" key={item.instanceId} style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}>
     <div style={{flex:1,minWidth:125}}><strong>{item.name}</strong><div>{item.equipped?'Надет':'В хранилище'}</div></div>
-    {storage&&item.equipped?null:action(item)}
+    {storage&&stockLabel(item)}{storage&&item.equipped?null:action(item)}
   </div>;};
   const legacy=(values:string[]|undefined)=>(values||[]).filter(v=>!loaded||(v!==PILOT_NAME&&!/^ТЕСТ V49 — ART-\d{4}$/.test(v))).map((v,i)=><div className="nero-item" key={'legacy-'+i}>{v}</div>);
   if(eventView)return <section className="nero-panel" aria-label="Текущая экипировка">
@@ -60,6 +66,7 @@ export default function LottaEquipmentPilot({onChanged,eventView=false,inventory
     <section className="nero-panel" aria-label="Экипировка персонажа">
       <h3>Экипировка персонажа</h3>
       <p>Пилот Лотты: тестовые артефакты не дают бонусов.</p>
+      {totals&&<p aria-label="Количество тестовых артефактов">Во владении: {totals.owned} · Надето: {totals.equipped} · Свободно от экипировки: {totals.available}</p>}
       {pendingItem&&<p role="status">Сохраняем экипировку на сервере…</p>}
       {sync?.status==='conflict'?<p role="alert">Конфликт синхронизации с таблицей. Изменения сохранены на сервере; требуется проверка администратора.</p>:sync?.pending?<p role="status">Сохранено на сервере. {sync.status==='retry'?'Повторяем синхронизацию':'Синхронизация с таблицей'}: {sync.pending}.</p>:sync?<small>Синхронизировано с таблицей.</small>:null}
       {error&&<p role="alert">{error}</p>}
