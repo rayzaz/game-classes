@@ -1,6 +1,7 @@
 // V4.9.4: authoritative pilot state and durable outbox in one ETag-protected blob.
 // The sheet is a mirror of managed equipment. Never discard an unconfirmed intent.
 import {randomUUID} from 'node:crypto';
+import {trialActive,verifyTrial,queueTrial,makeTrialJob,checkTrialJob,confirmTrial,trialView,trialGas} from './_lotta-stack-test-v495c27.mjs';
 import {pilotGas,pilotSyncGas,pilotSyncReason,LOTTA,PILOT_ID,isPilotInstance,isPilotArtifact,validPilotState} from './_lotta-equipment-v49.mjs';
 import {samples} from './_artifact-pilot-samples-v492.mjs';
 import {getCharacterDbStore} from '../_character-db/store.mjs';
@@ -46,13 +47,14 @@ function change(value,op,id){
 }
 function verify(r){
   if(r?.schemaVersion!==2||!validPilotState(r.value)||!validPilotState(r.confirmed)||!Array.isArray(r.queue)||r.queue.length>MAX_QUEUE)throw Error('Повреждено серверное состояние экипировки');
+  if(r.stockTrial){verifyTrial(r.stockTrial);const pending=r.stockTrial.history.length-r.stockTrial.ackCount;if(r.queue.filter(q=>q.operation==='stack-test').length!==pending|| (trialActive(r.stockTrial)&&r.queue.length!==pending))throw Error('Повреждена очередь тестового стека');}
   let expected=sig(r.confirmed);const ids=new Set();
-  for(const q of r.queue){if(!q||typeof q.id!=='string'||ids.has(q.id)||!['equip','unequip'].includes(q.operation)||!isPilotInstance(q.instanceId)||q.before!==expected||typeof q.after!=='string')throw Error('Повреждена очередь экипировки');const pairs=JSON.parse(expected),item=pairs.find(i=>i[0]===q.instanceId);if(!item||item[1]===(q.operation==='equip'))throw Error('Некорректный переход очереди');item[1]=q.operation==='equip';if(JSON.stringify(pairs)!==q.after)throw Error('Некорректная цель очереди');ids.add(q.id);expected=q.after;}
+  for(const q of r.queue){if(q?.operation==='stack-test'){if(!r.stockTrial||q.before!==expected||ids.has(q.id))throw Error('Повреждена очередь тестового стека');checkTrialJob(r.stockTrial,q);ids.add(q.id);continue;}if(!q||typeof q.id!=='string'||ids.has(q.id)||!['equip','unequip'].includes(q.operation)||!isPilotInstance(q.instanceId)||q.before!==expected||typeof q.after!=='string')throw Error('Повреждена очередь экипировки');const pairs=JSON.parse(expected),item=pairs.find(i=>i[0]===q.instanceId);if(!item||item[1]===(q.operation==='equip'))throw Error('Некорректный переход очереди');item[1]=q.operation==='equip';if(JSON.stringify(pairs)!==q.after)throw Error('Некорректная цель очереди');ids.add(q.id);expected=q.after;}
   if(expected!==sig(r.value))throw Error('Очередь не соответствует экипировке');
   if(r.worker&&r.worker.jobId!==r.queue[0]?.id)throw Error('Повреждена блокировка синхронизации');
   return r;
 }
-const view=r=>({...r.value,sync:{pending:r.queue.length,status:r.conflict?'conflict':r.lastError?'retry':r.queue.length?'pending':'synced',lastSyncedAt:r.lastSyncedAt||null}});
+const view=r=>({...r.value,...(r.stockTrial?{stockTrial:trialView(r.stockTrial)}:{}),sync:{pending:r.queue.length,status:r.conflict?'conflict':r.lastError?'retry':r.queue.length?'pending':'synced',lastSyncedAt:r.lastSyncedAt||null}});
 function newRecord(v,now){const value=normalized(v);return {schemaVersion:2,value,confirmed:value,queue:[],lastSyncedAt:now(),revision:0};}
 async function ensure(store,gas,now){
   for(let n=0;n<6;n++){
@@ -70,7 +72,7 @@ export async function peekPilotCache({store=getCharacterDbStore()}={}){
 }
 export async function readPilotCache({fresh=false,store=getCharacterDbStore(),gas=pilotGas,now=Date.now}={}){
   const {c,r}=await ensure(store,gas,now);
-  if(!fresh||r.queue.length||alive(r.lock,now)||r.worker)return view(r);
+  if(!fresh||r.queue.length||alive(r.lock,now)||r.worker||trialActive(r.stockTrial))return view(r);
   const next=normalized(await gas());
   // A manual refresh imports sheet changes only when there are no unsynced operations.
   const updated={...r,value:next,confirmed:next,lastSyncedAt:now(),revision:r.revision+1};
@@ -90,6 +92,7 @@ export async function mutatePilotCache(operation,instanceId,{store=getCharacterD
     await assertUnlocked();
     const r=await edit(store,r=>{
       if(r.lock?.token!==token)throw busy();
+      if(trialActive(r.stockTrial))throw fail('Проводится тест количества. Экипировка временно зафиксирована.','PILOT_SYNC');
       if(r.conflict)throw fail('Конфликт синхронизации с таблицей. Требуется проверка администратора.','PILOT_SYNC');
       const value=change(r.value,operation,instanceId);if(value===r.value)return null;
       if(r.queue.length>=MAX_QUEUE)throw fail('Очередь заполнена. Дождитесь синхронизации.','PILOT_SYNC');
@@ -98,10 +101,30 @@ export async function mutatePilotCache(operation,instanceId,{store=getCharacterD
     });return view(r);
   },{store,gas,now});
 }
-export function requirePilotSynced(value){if(value?.sync?.status!=='synced'||value.sync.pending)throw fail('Дождитесь синхронизации экипировки с таблицей перед началом ивента.','PILOT_BUSY');return value;}
+export function requirePilotSynced(value){if(value?.stockTrial?.active)throw fail('Завершите тест количества перед началом ивента.','PILOT_BUSY');if(value?.sync?.status!=='synced'||value.sync.pending)throw fail('Дождитесь синхронизации экипировки с таблицей перед началом ивента.','PILOT_BUSY');return value;}
+// Admin-only fixed sequence. Uses the same CAS, lock and queue as equipment.
+export async function mutatePilotTrial(step,{store=getCharacterDbStore(),assertUnlocked=async()=>{},preflight=job=>trialGas(job),now=Date.now}={}){
+  const existing=await get(store);if(existing?.data?.schemaVersion!==2)throw fail('PILOT_NOT_INITIALIZED','PILOT_SYNC');verify(existing.data);
+  return withPilotOperation(async(_publish,_state,token)=>{
+    await assertUnlocked();
+    if(!_state.stockTrial){
+      if(step!==1||_state.sync.pending||_state.sync.status!=='synced'||_state.items.length!==8||_state.items.filter(i=>i.equipped).length!==7)throw fail('PILOT_NOT_READY','PILOT_SYNC');
+      const check=await preflight({step:0,before:sig(_state)});
+      if(!validPilotState(check)||sig(check)!==sig(_state)||check.trialStep!==0||check.trialQuantity!==0||check.trialCell!=='AL61'||check.trialId!=='PILOT-V495C27-LOTTA-ART-0213'||check.trialReceiptCount!==0)throw fail('TRIAL_PREFLIGHT_FAILED','PILOT_SYNC');
+    }
+    const r=await edit(store,r=>{
+      if(r.lock?.token!==token||r.conflict||r.lastError||r.worker)throw fail('PILOT_NOT_SYNCED','PILOT_SYNC');
+      if(!r.stockTrial&&(r.queue.length||r.value.items.length!==8||r.value.items.filter(i=>i.equipped).length!==7))throw fail('PILOT_BASELINE_CHANGED','PILOT_SYNC');
+      const p=queueTrial(r.stockTrial,step);if(p.replayed)return null;
+      if(r.queue.length)throw fail('PILOT_NOT_SYNCED','PILOT_SYNC');
+      const job=makeTrialJob(p.state,sig(r.value),now);
+      return {...r,stockTrial:p.state,queue:[job],revision:r.revision+1};
+    });return view(r);
+  },{store,now});
+}
 // One FIFO job per scheduled invocation. Failed / timed-out calls retain the intent.
 // Sheet-side compare-and-apply makes retry after an ambiguous response idempotent.
-export async function runPilotSync({store=getCharacterDbStore(),syncGas=pilotSyncGas,now=Date.now}={}){
+export async function runPilotSync({store=getCharacterDbStore(),syncGas=job=>job.operation==='stack-test'?trialGas(job):pilotSyncGas(job),now=Date.now}={}){
   const c=await get(store);if(c?.data?.schemaVersion!==2)return {status:'not_initialized'};
   const token=randomUUID();let job;
   const claim=await edit(store,r=>{
@@ -119,12 +142,14 @@ export async function runPilotSync({store=getCharacterDbStore(),syncGas=pilotSyn
     live=await syncGas(job);
     if(!validPilotState(live))throw Error('Некорректный ответ синхронизации');
     conflict=live.syncConflict===true||sig(live)!==job.after;
+    if(!conflict&&job.operation==='stack-test'){try{confirmTrial(claim.stockTrial,job,live);}catch(e){conflict=true;}}
     if(conflict)throw Error('Состояние таблицы отличается от ожидаемого');
   }catch(e){error=e;}
   const final=await edit(store,r=>{
     if(r.worker?.token!==token||r.queue[0]?.id!==job.id)return null;
     const next={...r};delete next.worker;
     if(error){next.lastError=true;next.conflict=conflict||!!r.conflict;next.attempts=(r.attempts||0)+1;next.retryAt=now()+Math.min(300_000,15_000*2**Math.min(next.attempts,5));return next;}
+    if(job.operation==='stack-test')next.stockTrial=confirmTrial(r.stockTrial,job,live);
     next.confirmed=normalized(live);next.queue=r.queue.slice(1);next.lastSyncedAt=now();next.attempts=0;delete next.retryAt;delete next.lastError;delete next.conflict;
     // Preserve all accepted later intents; refresh only legacy descriptors from the sheet.
     next.value=normalized({...r.value,eventItems:[...live.eventItems.filter(i=>!isPilotArtifact(i)),...r.value.eventItems.filter(isPilotArtifact)]});
@@ -137,7 +162,7 @@ export async function runPilotSync({store=getCharacterDbStore(),syncGas=pilotSyn
 // V495A: bounded FIFO drain. Each individual job retains the V4941 CAS/lease,
 // compare-and-apply and acknowledged-prefix semantics. No parallel GAS writes.
 // A soft budget leaves headroom for Blob acknowledgement and function teardown.
-export async function runPilotSyncBatch({store=getCharacterDbStore(),syncGas=(job,timeoutMs)=>pilotSyncGas(job,fetch,process.env,timeoutMs),now=Date.now,onResult=()=>{}}={}){
+export async function runPilotSyncBatch({store=getCharacterDbStore(),syncGas=(job,timeoutMs)=>job.operation==='stack-test'?trialGas(job,fetch,process.env,timeoutMs):pilotSyncGas(job,fetch,process.env,timeoutMs),now=Date.now,onResult=()=>{}}={}){
   const started=now(),deadline=started+25000;
   let processed=0,last=null,stop='max_jobs';
   for(let i=0;i<3;i++){

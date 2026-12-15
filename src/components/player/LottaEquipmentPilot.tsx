@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {ArtifactCard,ArtifactDescription,ArtifactCatalogBrowser,type ArtifactSummary} from './ArtifactCatalogV492';
 type Stock={owned:number;equipped:number;reserved:number;available:number;testOnly:boolean};
+type StockTrial={catalogId:string;instanceId:string;name:string;testOnly:boolean;quantity:number;confirmedQuantity:number;step:number;ackCount:number;active:boolean};
 type Item={instanceId:string;name:string;category:string;equipped:boolean;catalogId?:string|null;equippable?:boolean;artifact?:ArtifactSummary;stock?:Stock};
 type Inventory={equipment:{headNeck:string[];torso:string[];shouldersArms:string[];belt:string[];back:string[];legsShoes:string[]};storage:{potions:string[];amulets:string[];securities:string[];miscellaneous:string[]}};
 export type PilotEventItem={id:string;name:string;group:string;category:string;areaKey:string;displayName:string;availableQuantity:number;selectedQuantity:number;pilotArtifact:true};
@@ -9,6 +10,7 @@ const slots=[['headNeck','Голова и шея','🎩'],['torso','Торс','�
 const PILOT_NAME='ТЕСТ V49 — не игровой амулет';
 export default function LottaEquipmentPilot({onChanged,eventView=false,inventory,onOpenInventory}:Props){
   const [items,setItems]=useState<Item[]>([]);
+  const [stockTrial,setStockTrial]=useState<StockTrial|null>(null);
   const [detail,setDetail]=useState('');
   const [loaded,setLoaded]=useState(false);
   const [locked,setLocked]=useState(false);
@@ -23,7 +25,7 @@ export default function LottaEquipmentPilot({onChanged,eventView=false,inventory
     try{
       const response=await fetch('/.netlify/functions/lotta-equipment-v49',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({characterId:'lotta-farren',operation,instanceId,fresh})});
       const out=await response.json();if(!response.ok||!out.ok||!Array.isArray(out.items))throw Error(out.error||'Не удалось обновить экипировку');
-      setItems(out.items);setLoaded(true);setLocked(!!out.locked);setSync(out.sync||null);
+      setItems(out.items);setStockTrial(out.stockTrial?.testOnly===true&&out.stockTrial.catalogId==='ART-0213'&&Number.isSafeInteger(out.stockTrial.quantity)&&out.stockTrial.quantity>=0&&out.stockTrial.quantity<=15?out.stockTrial:null);setLoaded(true);setLocked(!!out.locked);setSync(out.sync||null);
       if(eventView||operation!=='read'||fresh){
         if(!Array.isArray(out.eventItems))throw Error('Не получен обновлённый набор артефактов');
         onChanged?.(out.eventItems);
@@ -33,12 +35,12 @@ export default function LottaEquipmentPilot({onChanged,eventView=false,inventory
   useEffect(()=>{void request('read');},[]);
   useEffect(()=>{if(!sync?.pending)return;const id=window.setInterval(()=>{if(!pending.current)void request('read');},15000);return ()=>window.clearInterval(id);},[sync?.pending]);
   // Event view is strictly read-only; the cabinet owns all mutations.
-  const action=(item:Item)=>item.equippable===false?<small>Не экипируется</small>:<button type="button" className="nero-button" disabled={busy||locked||!!error||sync?.status==='conflict'} onClick={()=>void request(item.equipped?'unequip':'equip',item.instanceId)}>{pendingItem===item.instanceId?(item.equipped?'Снимаем…':'Надеваем…'):(item.equipped?'Снять':'Надеть')}</button>;
+  const action=(item:Item)=>item.equippable===false?<small>Не экипируется</small>:<button type="button" className="nero-button" disabled={busy||locked||stockTrial?.active||!!error||sync?.status==='conflict'} onClick={()=>void request(item.equipped?'unequip':'equip',item.instanceId)}>{pendingItem===item.instanceId?(item.equipped?'Снимаем…':'Надеваем…'):(item.equipped?'Снять':'Надеть')}</button>;
   // Display only server-provided counts; old deployments need no fallback guesses.
   const stockLabel=(item:Item)=>item.stock?.testOnly===true&&item.stock.owned===1&&item.stock.equipped===Number(item.equipped)&&item.stock.reserved===0&&item.stock.available===1-Number(item.equipped)
     ? <small>Во владении: {item.stock.owned} · Надето: {item.stock.equipped} · Свободно: {item.stock.available}</small>:null;
   const completeStock=loaded&&items.every(i=>i.stock?.testOnly===true&&i.stock.owned===1&&i.stock.equipped===Number(i.equipped)&&i.stock.reserved===0&&i.stock.available===1-Number(i.equipped));
-  const totals=completeStock?items.reduce((a,i)=>({owned:a.owned+i.stock!.owned,equipped:a.equipped+i.stock!.equipped,available:a.available+i.stock!.available}),{owned:0,equipped:0,available:0}):null;
+  const totals=completeStock?items.reduce((a,i)=>({owned:a.owned+i.stock!.owned,equipped:a.equipped+i.stock!.equipped,available:a.available+i.stock!.available}),{owned:stockTrial?.quantity||0,equipped:0,available:stockTrial?.quantity||0}):null;
   const managed=(item:Item,storage=false)=>{
     const entry=item.artifact;
     if(entry)return <ArtifactCard key={item.instanceId} item={entry} test onOpen={()=>setDetail(entry.id)}><small>{item.equipped?'Надет':'В хранилище'}</small>{storage&&stockLabel(item)}{storage&&item.equipped?null:action(item)}</ArtifactCard>;
@@ -46,7 +48,7 @@ export default function LottaEquipmentPilot({onChanged,eventView=false,inventory
     <div style={{flex:1,minWidth:125}}><strong>{item.name}</strong><div>{item.equipped?'Надет':'В хранилище'}</div></div>
     {storage&&stockLabel(item)}{storage&&item.equipped?null:action(item)}
   </div>;};
-  const legacy=(values:string[]|undefined)=>(values||[]).filter(v=>!loaded||(v!==PILOT_NAME&&!/^ТЕСТ V49 — ART-\d{4}$/.test(v))).map((v,i)=><div className="nero-item" key={'legacy-'+i}>{v}</div>);
+  const legacy=(values:string[]|undefined)=>(values||[]).filter(v=>!loaded||(v!==PILOT_NAME&&!/^ТЕСТ V49 — ART-\d{4}$/.test(v)&&!/^ТЕСТ V49 — ART-0213 [0-9]+ шт$/.test(v))).map((v,i)=><div className="nero-item" key={'legacy-'+i}>{v}</div>);
   if(eventView)return <section className="nero-panel" aria-label="Текущая экипировка">
     <h3>Текущая экипировка</h3>
     <p>Надетые тестовые артефакты автоматически учитываются на тестовых ивентах. После старта действует зафиксированный набор в карточке ивента.</p>
@@ -67,6 +69,7 @@ export default function LottaEquipmentPilot({onChanged,eventView=false,inventory
       <h3>Экипировка персонажа</h3>
       <p>Пилот Лотты: тестовые артефакты не дают бонусов.</p>
       {totals&&<p aria-label="Количество тестовых артефактов">Во владении: {totals.owned} · Надето: {totals.equipped} · Свободно от экипировки: {totals.available}</p>}
+      {stockTrial?.active&&<p role="status">Тест количества: экипировка временно зафиксирована.</p>}
       {pendingItem&&<p role="status">Сохраняем экипировку на сервере…</p>}
       {sync?.status==='conflict'?<p role="alert">Конфликт синхронизации с таблицей. Изменения сохранены на сервере; требуется проверка администратора.</p>:sync?.pending?<p role="status">Сохранено на сервере. {sync.status==='retry'?'Повторяем синхронизацию':'Синхронизация с таблицей'}: {sync.pending}.</p>:sync?<small>Синхронизировано с таблицей.</small>:null}
       {error&&<p role="alert">{error}</p>}
@@ -86,7 +89,7 @@ export default function LottaEquipmentPilot({onChanged,eventView=false,inventory
         const existing=key==='amulets'?legacy(inventory.storage[key]):(inventory.storage[key]||[]).map((v,i)=><div className="nero-item" key={i}>{v}</div>);
         const owned=key==='amulets'?items:[];
         return <article className="nero-inventory-card" key={key}><div className="nero-inventory-title"><span>{icon}</span><span>{title}</span></div>
-          {existing}{key==='amulets'&&<div className="sira492-grid">{owned.map(i=>managed(i,true))}</div>}
+          {existing}{key==='amulets'&&<div className="sira492-grid">{owned.map(i=>managed(i,true))}{stockTrial&&stockTrial.quantity>0&&<div className="nero-item"><strong>Сфера торнадо — тестовый стек</strong><div>Количество: {stockTrial.quantity} · Подтверждено в таблице: {stockTrial.confirmedQuantity}</div><small>Без игровых эффектов, не участвует в ивентах.</small></div>}</div>}
           {existing.length+owned.length===0&&<div className="nero-empty">Пусто</div>}
         </article>;
       })}

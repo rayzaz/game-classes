@@ -6,7 +6,8 @@ export const LOTTA = 'lotta-farren';
 export const PILOT_NAME = 'ТЕСТ V49 — не игровой амулет';
 export const PILOT_ID = 'PILOT-V49-LOTTA-01';
 export const isPilotEvent = e => /^ТЕСТ V49(?:\s|$)/u.test(String(e?.title||'').trim());
-export const isPilotArtifact = i => i?.pilotArtifact === true || i?.name === PILOT_NAME || sampleNames.has(i?.name);
+export const isTrialArtifact = i => i?.instanceId==='PILOT-V495C27-LOTTA-ART-0213'||[i?.name,i?.displayName].some(n=>typeof n==='string'&&n.startsWith('ТЕСТ V49 — ART-0213'));
+export const isPilotArtifact = i => isTrialArtifact(i) || i?.pilotArtifact === true || i?.name === PILOT_NAME || sampleNames.has(i?.name);
 export const isPilotInstance = id => id===PILOT_ID || sampleIds.has(id);
 export function publicPilotItems(items){return items.map(item=>{
   const sample=samples.find(s=>s.instanceId===item.instanceId);
@@ -46,7 +47,7 @@ export function pilotActor(session, requested) {
   return session.role === 'admin' ? requested === LOTTA : session.cid === LOTTA && (!requested || requested === LOTTA);
 }
 export function pilotItems(items,event) {
-  return (Array.isArray(items)?items:[]).filter(i=>!isPilotArtifact(i)||isPilotEvent(event));
+  return (Array.isArray(items)?items:[]).filter(i=>!isTrialArtifact(i)&&(!isPilotArtifact(i)||isPilotEvent(event)));
 }
 export function pilotAutoItems(items,event) {
   return pilotItems(items,event).filter(i=>isPilotArtifact(i)&&i.group==='equipment').map(i=>({...i,selectedQuantity:1,selectedAt:new Date().toISOString()}));
