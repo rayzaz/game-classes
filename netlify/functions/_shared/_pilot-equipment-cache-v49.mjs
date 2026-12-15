@@ -1,6 +1,7 @@
 // V4.9.4: authoritative pilot state and durable outbox in one ETag-protected blob.
 // The sheet is a mirror of managed equipment. Never discard an unconfirmed intent.
 import {randomUUID} from 'node:crypto';
+import {c7eq,c7state,c7enqueue,c7job,c7checkJob,c7confirm,c7view,c7gas} from './_lotta-stock-v495c7.mjs';
 import {trialActive,verifyTrial,queueTrial,makeTrialJob,checkTrialJob,confirmTrial,trialView,trialGas} from './_lotta-stack-test-v495c27.mjs';
 import {pilotGas,pilotSyncGas,pilotSyncReason,LOTTA,PILOT_ID,isPilotInstance,isPilotArtifact,validPilotState} from './_lotta-equipment-v49.mjs';
 import {samples} from './_artifact-pilot-samples-v492.mjs';
@@ -48,13 +49,15 @@ function change(value,op,id){
 function verify(r){
   if(r?.schemaVersion!==2||!validPilotState(r.value)||!validPilotState(r.confirmed)||!Array.isArray(r.queue)||r.queue.length>MAX_QUEUE)throw Error('Повреждено серверное состояние экипировки');
   if(r.stockTrial){verifyTrial(r.stockTrial);const pending=r.stockTrial.history.length-r.stockTrial.ackCount;if(r.queue.filter(q=>q.operation==='stack-test').length!==pending|| (trialActive(r.stockTrial)&&r.queue.length!==pending))throw Error('Повреждена очередь тестового стека');}
+  const c7=c7state(r.stockC7),c7pending=c7.history.length-c7.ack;
+  if(r.queue.filter(q=>q.operation==='stack-c7').length!==c7pending||c7pending&&r.queue.length!==1||r.stockC7&&r.stockTrial?.ackCount!==4)throw Error('C7_QUEUE_INVALID');
   let expected=sig(r.confirmed);const ids=new Set();
-  for(const q of r.queue){if(q?.operation==='stack-test'){if(!r.stockTrial||q.before!==expected||ids.has(q.id))throw Error('Повреждена очередь тестового стека');checkTrialJob(r.stockTrial,q);ids.add(q.id);continue;}if(!q||typeof q.id!=='string'||ids.has(q.id)||!['equip','unequip'].includes(q.operation)||!isPilotInstance(q.instanceId)||q.before!==expected||typeof q.after!=='string')throw Error('Повреждена очередь экипировки');const pairs=JSON.parse(expected),item=pairs.find(i=>i[0]===q.instanceId);if(!item||item[1]===(q.operation==='equip'))throw Error('Некорректный переход очереди');item[1]=q.operation==='equip';if(JSON.stringify(pairs)!==q.after)throw Error('Некорректная цель очереди');ids.add(q.id);expected=q.after;}
+  for(const q of r.queue){if(q?.operation==='stack-c7'){c7checkJob(c7,q,expected);if(ids.has(q.id))throw Error('C7_QUEUE_INVALID');ids.add(q.id);continue;}if(q?.operation==='stack-test'){if(!r.stockTrial||q.before!==expected||ids.has(q.id))throw Error('Повреждена очередь тестового стека');checkTrialJob(r.stockTrial,q);ids.add(q.id);continue;}if(!q||typeof q.id!=='string'||ids.has(q.id)||!['equip','unequip'].includes(q.operation)||!isPilotInstance(q.instanceId)||q.before!==expected||typeof q.after!=='string')throw Error('Повреждена очередь экипировки');const pairs=JSON.parse(expected),item=pairs.find(i=>i[0]===q.instanceId);if(!item||item[1]===(q.operation==='equip'))throw Error('Некорректный переход очереди');item[1]=q.operation==='equip';if(JSON.stringify(pairs)!==q.after)throw Error('Некорректная цель очереди');ids.add(q.id);expected=q.after;}
   if(expected!==sig(r.value))throw Error('Очередь не соответствует экипировке');
   if(r.worker&&r.worker.jobId!==r.queue[0]?.id)throw Error('Повреждена блокировка синхронизации');
   return r;
 }
-const view=r=>({...r.value,...(r.stockTrial?{stockTrial:trialView(r.stockTrial)}:{}),sync:{pending:r.queue.length,status:r.conflict?'conflict':r.lastError?'retry':r.queue.length?'pending':'synced',lastSyncedAt:r.lastSyncedAt||null}});
+const view=r=>({...r.value,stockC7:c7view(r.stockC7),...(r.stockTrial?{stockTrial:trialView(r.stockTrial)}:{}),sync:{pending:r.queue.length,status:r.conflict?'conflict':r.lastError?'retry':r.queue.length?'pending':'synced',lastSyncedAt:r.lastSyncedAt||null}});
 function newRecord(v,now){const value=normalized(v);return {schemaVersion:2,value,confirmed:value,queue:[],lastSyncedAt:now(),revision:0};}
 async function ensure(store,gas,now){
   for(let n=0;n<6;n++){
@@ -92,6 +95,7 @@ export async function mutatePilotCache(operation,instanceId,{store=getCharacterD
     await assertUnlocked();
     const r=await edit(store,r=>{
       if(r.lock?.token!==token)throw busy();
+      if(r.queue.some(q=>q.operation==='stack-c7'))throw fail('Дождитесь синхронизации тестового имущества.','PILOT_SYNC');
       if(trialActive(r.stockTrial))throw fail('Проводится тест количества. Экипировка временно зафиксирована.','PILOT_SYNC');
       if(r.conflict)throw fail('Конфликт синхронизации с таблицей. Требуется проверка администратора.','PILOT_SYNC');
       const value=change(r.value,operation,instanceId);if(value===r.value)return null;
@@ -122,9 +126,23 @@ export async function mutatePilotTrial(step,{store=getCharacterDbStore(),assertU
     });return view(r);
   },{store,now});
 }
+// C7 uses the same lock, queue and CAS record, never creates a second inventory.
+export async function mutatePilotStockC7(input,{store=getCharacterDbStore(),assertUnlocked=async()=>{},preflight=job=>c7gas(job),now=Date.now}={}){
+  const existing=await get(store);if(existing?.data?.schemaVersion!==2)throw fail('PILOT_NOT_INITIALIZED','PILOT_SYNC');verify(existing.data);
+  return withPilotOperation(async(_publish,_state,token)=>{
+    await assertUnlocked();
+    const current=(await get(store)).data;verify(current);
+    if(current.lock?.token!==token||current.stockTrial?.ackCount!==4||current.value.items.length!==8)throw fail('C7_PILOT_NOT_READY','PILOT_SYNC');
+    const p=c7enqueue(current.stockC7,input);if(p.replayed)return view(current);
+    if(current.queue.length||current.worker||current.conflict||current.lastError)throw fail('C7_WAIT_SYNC','PILOT_SYNC');
+    const signature=sig(current.value),check=await preflight({before:signature,sequence:p.state.ack,op:null});
+    if(!validPilotState(check)||sig(check)!==signature||check.c7Sequence!==p.state.ack||!c7eq(check.c7History,c7state(current.stockC7).history)||JSON.stringify(check.c7Quantities)!==JSON.stringify(c7view(current.stockC7).items.map(x=>x.confirmedQuantity)))throw fail('C7_PREFLIGHT_FAILED','PILOT_SYNC');
+    const result=await edit(store,r=>{if(r.lock?.token!==token||r.queue.length||r.worker||r.conflict||r.lastError||sig(r.value)!==signature||!c7eq(r.stockC7??null,current.stockC7??null))throw busy();return {...r,stockC7:p.state,queue:[c7job(p.state,signature,now)],revision:r.revision+1};});return view(result);
+  },{store,now});
+}
 // One FIFO job per scheduled invocation. Failed / timed-out calls retain the intent.
 // Sheet-side compare-and-apply makes retry after an ambiguous response idempotent.
-export async function runPilotSync({store=getCharacterDbStore(),syncGas=job=>job.operation==='stack-test'?trialGas(job):pilotSyncGas(job),now=Date.now}={}){
+export async function runPilotSync({store=getCharacterDbStore(),syncGas=job=>job.operation==='stack-c7'?c7gas(job):job.operation==='stack-test'?trialGas(job):pilotSyncGas(job),now=Date.now}={}){
   const c=await get(store);if(c?.data?.schemaVersion!==2)return {status:'not_initialized'};
   const token=randomUUID();let job;
   const claim=await edit(store,r=>{
@@ -143,6 +161,7 @@ export async function runPilotSync({store=getCharacterDbStore(),syncGas=job=>job
     if(!validPilotState(live))throw Error('Некорректный ответ синхронизации');
     conflict=live.syncConflict===true||sig(live)!==job.after;
     if(!conflict&&job.operation==='stack-test'){try{confirmTrial(claim.stockTrial,job,live);}catch(e){conflict=true;}}
+    if(!conflict&&job.operation==='stack-c7'){try{c7confirm(claim.stockC7,job,live);}catch(e){conflict=true;}}
     if(conflict)throw Error('Состояние таблицы отличается от ожидаемого');
   }catch(e){error=e;}
   const final=await edit(store,r=>{
@@ -150,6 +169,7 @@ export async function runPilotSync({store=getCharacterDbStore(),syncGas=job=>job
     const next={...r};delete next.worker;
     if(error){next.lastError=true;next.conflict=conflict||!!r.conflict;next.attempts=(r.attempts||0)+1;next.retryAt=now()+Math.min(300_000,15_000*2**Math.min(next.attempts,5));return next;}
     if(job.operation==='stack-test')next.stockTrial=confirmTrial(r.stockTrial,job,live);
+    if(job.operation==='stack-c7')next.stockC7=c7confirm(r.stockC7,job,live);
     next.confirmed=normalized(live);next.queue=r.queue.slice(1);next.lastSyncedAt=now();next.attempts=0;delete next.retryAt;delete next.lastError;delete next.conflict;
     // Preserve all accepted later intents; refresh only legacy descriptors from the sheet.
     next.value=normalized({...r.value,eventItems:[...live.eventItems.filter(i=>!isPilotArtifact(i)),...r.value.eventItems.filter(isPilotArtifact)]});
@@ -162,7 +182,7 @@ export async function runPilotSync({store=getCharacterDbStore(),syncGas=job=>job
 // V495A: bounded FIFO drain. Each individual job retains the V4941 CAS/lease,
 // compare-and-apply and acknowledged-prefix semantics. No parallel GAS writes.
 // A soft budget leaves headroom for Blob acknowledgement and function teardown.
-export async function runPilotSyncBatch({store=getCharacterDbStore(),syncGas=(job,timeoutMs)=>job.operation==='stack-test'?trialGas(job,fetch,process.env,timeoutMs):pilotSyncGas(job,fetch,process.env,timeoutMs),now=Date.now,onResult=()=>{}}={}){
+export async function runPilotSyncBatch({store=getCharacterDbStore(),syncGas=(job,timeoutMs)=>job.operation==='stack-c7'?c7gas(job,fetch,process.env,timeoutMs):job.operation==='stack-test'?trialGas(job,fetch,process.env,timeoutMs):pilotSyncGas(job,fetch,process.env,timeoutMs),now=Date.now,onResult=()=>{}}={}){
   const started=now(),deadline=started+25000;
   let processed=0,last=null,stop='max_jobs';
   for(let i=0;i<3;i++){
