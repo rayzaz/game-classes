@@ -6,7 +6,7 @@ export const LOTTA = 'lotta-farren';
 export const PILOT_NAME = 'ТЕСТ V49 — не игровой амулет';
 export const PILOT_ID = 'PILOT-V49-LOTTA-01';
 export const isPilotEvent = e => /^ТЕСТ V49(?:\s|$)/u.test(String(e?.title||'').trim());
-export const isTrialArtifact = i => i?.instanceId==='PILOT-V495C27-LOTTA-ART-0213'||[i?.name,i?.displayName].some(n=>typeof n==='string'&&(n.startsWith('ТЕСТ V49 — ART-0213')||n.startsWith('ТЕСТ V49 C7 — ')));
+export const isTrialArtifact = i => i?.instanceId==='PILOT-V495C27-LOTTA-ART-0213'||[i?.name,i?.displayName].some(n=>typeof n==='string'&&(n.startsWith('ТЕСТ V49 — ART-0213')||n.startsWith('ТЕСТ V49 C7 — ')||n.startsWith('ТЕСТ V49 C8 — ')));
 export const isPilotArtifact = i => isTrialArtifact(i) || i?.pilotArtifact === true || i?.name === PILOT_NAME || sampleNames.has(i?.name);
 export const isPilotInstance = id => id===PILOT_ID || sampleIds.has(id);
 export function publicPilotItems(items){return items.map(item=>{

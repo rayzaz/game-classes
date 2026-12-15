@@ -2,6 +2,7 @@ import React, { useEffect, useState, } from 'react';
 import SummonProfiles, { SummonCollection, visibleSpellEffect } from './spells/SummonProfiles';
 import PlayerEvents from './player/PlayerEvents';
 import LottaEquipmentPilot from './player/LottaEquipmentPilot';
+import {C9PlayerInventory} from './player/ManagedStockC9';
 import InventoryArtifactPurchases from './player/InventoryArtifactPurchases';
 import PlayerSpellDevelopment from './player/PlayerSpellDevelopment';
 import ExamRegistrationCard from './player/ExamRegistrationCard';
@@ -1763,27 +1764,27 @@ export default function PlayerCabinet({
 
             <div className="sira-cabinet-content" hidden={cabinetTab !== 'inventory'}>
                 {!adminView && cabinetTab === 'inventory' ? <InventoryArtifactPurchases key={characterId} characterId={characterId}/> : null}
-                {characterId === 'lotta-farren' && cabinetTab === 'inventory' ? <LottaEquipmentPilot key={characterId} inventory={inventory}/> : <>
+                {characterId === 'lotta-farren' && cabinetTab === 'inventory' ? <LottaEquipmentPilot key={characterId} inventory={inventory}/> : cabinetTab === 'inventory' ? <C9PlayerInventory key={characterId} owner={characterId}>{hidden=><>
                 <section className="nero-panel">
                     <SectionTitle eyebrow="" title="Экипировка"/>
                     <div className="nero-inventory-grid">
-                        <InventoryCategory icon="🎩" title="Голова и шея" items={inventory.equipment.headNeck}/>
-                        <InventoryCategory icon="👕" title="Торс" items={inventory.equipment.torso}/>
-                        <InventoryCategory icon="🧤" title="Плечи и руки" items={inventory.equipment.shouldersArms}/>
-                        <InventoryCategory icon="🪢" title="Пояс" items={inventory.equipment.belt}/>
-                        <InventoryCategory icon="🧥" title="Спина" items={inventory.equipment.back}/>
-                        <InventoryCategory icon="🥾" title="Ноги и обувь" items={inventory.equipment.legsShoes}/>
+                        <InventoryCategory icon="🎩" title="Голова и шея" items={inventory.equipment.headNeck.filter(x=>!hidden.has(x))}/>
+                        <InventoryCategory icon="👕" title="Торс" items={inventory.equipment.torso.filter(x=>!hidden.has(x))}/>
+                        <InventoryCategory icon="🧤" title="Плечи и руки" items={inventory.equipment.shouldersArms.filter(x=>!hidden.has(x))}/>
+                        <InventoryCategory icon="🪢" title="Пояс" items={inventory.equipment.belt.filter(x=>!hidden.has(x))}/>
+                        <InventoryCategory icon="🧥" title="Спина" items={inventory.equipment.back.filter(x=>!hidden.has(x))}/>
+                        <InventoryCategory icon="🥾" title="Ноги и обувь" items={inventory.equipment.legsShoes.filter(x=>!hidden.has(x))}/>
                     </div>
                 </section>
                 <section className="nero-panel">
                     <SectionTitle eyebrow="" title="Хранилище"/>
                     <div className="nero-inventory-grid nero-inventory-grid-4">
                         <InventoryCategory icon="🧪" title="Зелья" items={inventory.storage.potions}/>
-                        <InventoryCategory icon="📿" title="Амулеты" items={inventory.storage.amulets}/>
+                        <InventoryCategory icon="📿" title="Амулеты" items={inventory.storage.amulets.filter(x=>!hidden.has(x))}/>
                         <InventoryCategory icon="📜" title="Ценные бумаги" items={inventory.storage.securities}/>
                         <InventoryCategory icon="🎒" title="Всякая всячина" items={inventory.storage.miscellaneous}/>
                     </div>
-                </section></>}
+                </section></>}</C9PlayerInventory> : null}
             </div>
 
             <div className="sira-cabinet-content" hidden={cabinetTab !== 'finance'}>
