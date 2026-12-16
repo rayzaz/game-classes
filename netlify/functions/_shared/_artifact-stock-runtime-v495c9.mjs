@@ -22,4 +22,7 @@ export function c9pilotReadyView(v,proof){try{
  return h8.some((a,i)=>{const [g,e,u,s]=h8.slice(i,i+4);return match(g?.op,['ART-0001','grant',1])&&match(e?.op,['ART-0001','equip',1])&&match(u?.op,['ART-0001','unequip',1])&&match(s?.op,['ART-0001','spend',1])&&g.cell===e.cell&&g.cell===u.cell&&g.cell===s.cell&&!!e.equipCell&&e.equipCell===u.equipCell;});
  }catch{return false;}}
 export async function c9pilotReady(){const proof=await peekPilotRolloutProof();return !!proof&&c9pilotReadyView(proof.view,proof);}
-export const c9service=()=>createC9Service({store:getCharacterDbStore(),gas:c9gas,pilotReady:c9pilotReady});
+import {createReviewRepository,STORE_NAME} from './_inventory-review-decisions-v495c6.mjs';
+import {gasRead} from '../admin-inventory-review-v495c4.mjs';
+async function readDecisions(owner){const {getStore}=await import('@netlify/blobs');return createReviewRepository(getStore({name:STORE_NAME,consistency:'strong'}),{readInventory:gasRead}).read(owner);}
+export const c9service=()=>createC9Service({store:getCharacterDbStore(),gas:c9gas,pilotReady:c9pilotReady,readDecisions});
