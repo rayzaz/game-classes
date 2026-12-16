@@ -77,6 +77,13 @@ async function edit(store,fn){for(let n=0;n<12;n++){const c=await get(store),r=v
 export async function peekPilotCache({store=getCharacterDbStore()}={}){
   try{const c=await get(store);return c?.data?.schemaVersion===2?view(verify(c.data)):null;}catch(e){console.warn('V494 cached view unavailable',e?.message);return null;}
 }
+// Server-only rollout proof from the same strongly consistent, validated record.
+// This does not mutate state or return the history through any public API.
+export async function peekPilotRolloutProof({store=getCharacterDbStore()}={}){
+  const c=await get(store);if(!c||c.data?.schemaVersion!==2)return null;
+  const r=verify(c.data),c7=c7state(r.stockC7),c8=c8state(r.stockC8);
+  return {view:view(r),c7History:c7.history.slice(0,c7.ack),c8History:c8.history.slice(0,c8.ack)};
+}
 export async function readPilotCache({fresh=false,store=getCharacterDbStore(),gas=pilotGas,now=Date.now}={}){
   const {c,r}=await ensure(store,gas,now);
   if(!fresh||r.queue.length||alive(r.lock,now)||r.worker||trialActive(r.stockTrial))return view(r);
