@@ -1,3 +1,4 @@
+import {artifactDisplayText} from './player/ArtifactCatalogV492';
 import React, { useEffect, useState, } from 'react';
 import SummonProfiles, { SummonCollection, visibleSpellEffect } from './spells/SummonProfiles';
 import PlayerEvents from './player/PlayerEvents';
@@ -913,7 +914,7 @@ function InventoryCategory({
                                                 `${title}-${item}-${index}`
                                             }
                                         >
-                                            {item}
+                                            {artifactDisplayText(item)}
                                         </div>
                                     )
                                 )
