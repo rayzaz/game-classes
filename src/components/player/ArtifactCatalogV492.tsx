@@ -8,12 +8,15 @@ export function artifactDisplayName(name:string,id?:string|null):string {
  const variant=id&&variants[id];
  return variant&&name==='Обложка на карту'?`${name} (${variant})`:name;
 }
-export function artifactDisplayText(raw:string):string {
- const m=raw.match(/^\s*СИРА\s+C9\s*[-–—]\s*(ART-\d{4})\s+(.+?)\s*$/iu);
+export function artifactDisplayText(raw:string,showId=false):string {
+ const m=raw.match(/^\s*(?:СИРА\s+C9\s*[-–—]\s*)?(ART-\d{4})\s+(.+?)\s*$/iu);
  if(!m)return raw;
  const quantity=m[2].match(/^(.*?)\s+(\d+\s*шт\.?)$/iu);
- return quantity?artifactDisplayName(quantity[1],m[1].toUpperCase())+' '+quantity[2]:artifactDisplayName(m[2],m[1].toUpperCase());
+ const id=m[1].toUpperCase();const title=quantity?artifactDisplayName(quantity[1],id)+' '+quantity[2]:artifactDisplayName(m[2],id);
+ return showId?id+' · '+title:title;
 }
+export function artifactAdminName(name:string,id?:string|null):string {return id?`${id} · ${artifactDisplayName(name,id)}`:artifactDisplayName(name,id);}
+export function artifactAdminText(raw:string):string {return artifactDisplayText(raw,true);}
 const endpoint='/.netlify/functions/artifact-catalog-v492';
 let summaryPromise:Promise<ArtifactSummary[]>|undefined;
 const detailCache=new Map<string,Promise<ArtifactDetail>>();
@@ -33,20 +36,20 @@ export function ArtifactImage({id,large=false}:{id:string;large?:boolean}){
   {available&&!failed&&/^ART-\d{4}$/.test(id)?<img src={'/artifacts/'+id+'.webp'} loading="lazy" decoding="async" alt="" onError={()=>setFailed(true)}/>:<div className="sira492-placeholder"><span aria-hidden="true">◇</span><small>Изображение готовится</small></div>}
  </div>;
 }
-export function ArtifactCard({item,onOpen,children,test=false}:{item:ArtifactSummary;onOpen:()=>void;children?:React.ReactNode;test?:boolean}){
+export function ArtifactCard({item,onOpen,children,test=false,showId=false}:{item:ArtifactSummary;onOpen:()=>void;children?:React.ReactNode;test?:boolean;showId?:boolean}){
  return <article className="sira492-card" style={{'--artifact-rarity':colors[item.rarity]||'#a1a1aa'} as React.CSSProperties}>
-  <button className="sira492-card-open" type="button" onClick={onOpen} aria-label={'Описание: '+artifactDisplayName(item.name,item.id)}><ArtifactImage key={item.id} id={item.id}/><small className="sira492-rarity">{item.rarity}</small><strong>{artifactDisplayName(item.name,item.id)}</strong><small>{item.category}</small></button>
+  <button className="sira492-card-open" type="button" onClick={onOpen} aria-label={'Описание: '+artifactDisplayName(item.name,item.id)}><ArtifactImage key={item.id} id={item.id}/><small className="sira492-rarity">{item.rarity}</small><strong>{artifactDisplayName(item.name,item.id)}</strong>{showId&&<small>{item.id}</small>}<small>{item.category}</small></button>
   {test&&<small>Тестовый экземпляр · без эффектов</small>}{children}
  </article>;
 }
-export function ArtifactDescription({id,onClose}:{id:string;onClose:()=>void}){
+export function ArtifactDescription({id,onClose,showId=false}:{id:string;onClose:()=>void;showId?:boolean}){
  const [data,setData]=useState<ArtifactDetail|null>(null),[error,setError]=useState('');
  const dialog=useRef<HTMLDialogElement>(null);
  useEffect(()=>{const d=dialog.current;if(d&&!d.open)d.showModal();return()=>{if(d?.open)d.close();};},[]);
  useEffect(()=>{let alive=true;setData(null);setError('');loadDetail(id).then(d=>{if(alive)setData(d);},e=>{if(alive)setError(e.message);});return()=>{alive=false;};},[id]);
  return <dialog ref={dialog} className="nero-panel sira492-description" aria-label="Описание артефакта" onCancel={e=>{e.preventDefault();onClose();}}>
   <button type="button" className="nero-button" onClick={onClose}>Закрыть описание</button>
-  {error?<p role="alert">{error}</p>:data?<><div className="sira492-description-head"><ArtifactImage key={data.id} id={data.id} large/><div><small>{data.rarity}</small><h3>{artifactDisplayName(data.name,data.id)}</h3><p>{data.category}</p><p>Механика: {data.mechanicsStatus}</p><p>Выпадение отключено</p></div></div><p className="sira492-copy">{data.description||'Описание не указано'}</p><details><summary>Условия и ограничения</summary><dl>{Object.entries(data.details).map(([k,v])=><React.Fragment key={k}><dt>{k}</dt><dd>{String(v)}</dd></React.Fragment>)}</dl></details>{data.effects.length>0&&<details><summary>Эффекты из каталога (не активированы)</summary>{data.effects.map((e,i)=><dl key={i}>{Object.entries(e).filter(([k])=>k!=='ID эффекта').map(([k,v])=><React.Fragment key={k}><dt>{k}</dt><dd>{String(v)}</dd></React.Fragment>)}</dl>)}</details>}</>:<p>Загрузка описания…</p>}
+  {error?<p role="alert">{error}</p>:data?<><div className="sira492-description-head"><ArtifactImage key={data.id} id={data.id} large/><div><small>{data.rarity}</small><h3>{artifactDisplayName(data.name,data.id)}</h3>{showId&&<p>{data.id}</p>}<p>{data.category}</p><p>Механика: {data.mechanicsStatus}</p><p>Выпадение отключено</p></div></div><p className="sira492-copy">{data.description||'Описание не указано'}</p><details><summary>Условия и ограничения</summary><dl>{Object.entries(data.details).map(([k,v])=><React.Fragment key={k}><dt>{k}</dt><dd>{String(v)}</dd></React.Fragment>)}</dl></details>{data.effects.length>0&&<details><summary>Эффекты из каталога (не активированы)</summary>{data.effects.map((e,i)=><dl key={i}>{Object.entries(e).filter(([k])=>k!=='ID эффекта').map(([k,v])=><React.Fragment key={k}><dt>{k}</dt><dd>{String(v)}</dd></React.Fragment>)}</dl>)}</details>}</>:<p>Загрузка описания…</p>}
  </dialog>;
 }
 export function ArtifactCatalogBrowser(){
