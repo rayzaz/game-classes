@@ -20,3 +20,5 @@ dialog.sira492-description{box-sizing:border-box;position:fixed;inset:0;margin:a
 .sira492-card .nero-button{margin-top:auto;min-height:36px;padding:8px 10px;font-size:13px}
 .sira492-card .sira492-placeholder span{font-size:30px}
 @media(max-width:480px){.sira492-grid{grid-template-columns:repeat(auto-fill,minmax(min(120px,100%),min(155px,100%)));gap:8px}}
+
+.sira109-stock-thumb{width:68px;flex:0 0 68px;min-width:0}.sira109-stock-thumb .sira492-image{width:68px;height:68px;aspect-ratio:1}.sira109-stock-thumb .sira492-placeholder small{display:none}.sira109-stock-thumb .sira492-placeholder span{font-size:20px}

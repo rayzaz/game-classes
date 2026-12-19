@@ -1,4 +1,5 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
+import {IMAGE_EVENT,loadImageIndex,imageUrl} from './artifact-image-client-v109';
 import './artifact-catalog-v492.css';
 export type ArtifactSummary={id:string;name:string;rarity:string;category:string;slotKey:string|null;mechanicsStatus:string;activeDrop:false};
 type ArtifactDetail=ArtifactSummary&{description:string;type:string;details:Record<string,string|number|boolean>;effects:Record<string,string|number|boolean>[]};
@@ -24,16 +25,11 @@ async function get(path:string){const r=await fetch(endpoint+path,{credentials:'
 export function loadArtifactCatalog(){if(!summaryPromise)summaryPromise=get('').then(d=>{if(!Array.isArray(d.items))throw Error('Некорректный каталог');return d.items as ArtifactSummary[];}).catch(e=>{summaryPromise=undefined;throw e;});return summaryPromise;}
 function loadDetail(id:string){let p=detailCache.get(id);if(!p){p=get('?id='+encodeURIComponent(id)).then(d=>d.item as ArtifactDetail).catch(e=>{detailCache.delete(id);throw e;});detailCache.set(id,p);}return p;}
 const colors:Record<string,string>={'Слабый':'#a1a1aa','Средний':'#86c69e','Сильный':'#8cb9f5','Легендарный':'#e5bf74','Мифический':'#d7a2ef'};
-let imageManifest:Promise<Set<string>>|undefined;
-function availableImages(){
- if(!imageManifest)imageManifest=fetch('/artifacts/manifest.json',{cache:'no-cache'}).then(async r=>{if(!r.ok)throw Error('manifest');const d=await r.json();return new Set<string>(Array.isArray(d.ids)?d.ids.filter((id:unknown)=>typeof id==='string'&&/^ART-\d{4}$/.test(id)):[]);}).catch(()=>{imageManifest=undefined;return new Set<string>();});
- return imageManifest;
-}
 export function ArtifactImage({id,large=false}:{id:string;large?:boolean}){
- const [failed,setFailed]=useState(false),[available,setAvailable]=useState(false);
- useEffect(()=>{let alive=true;setFailed(false);setAvailable(false);availableImages().then(ids=>{if(alive)setAvailable(ids.has(id));});return()=>{alive=false;};},[id]);
+ const [failed,setFailed]=useState(false),[src,setSrc]=useState('');
+ useEffect(()=>{let alive=true;const load=()=>{setFailed(false);loadImageIndex().then(index=>{if(alive)setSrc(imageUrl(index,id));});};setSrc('');load();window.addEventListener(IMAGE_EVENT,load);return()=>{alive=false;window.removeEventListener(IMAGE_EVENT,load);};},[id]);
  return <div className={'sira492-image'+(large?' sira492-image-large':'')}>
-  {available&&!failed&&/^ART-\d{4}$/.test(id)?<img src={'/artifacts/'+id+'.webp'} loading="lazy" decoding="async" alt="" onError={()=>setFailed(true)}/>:<div className="sira492-placeholder"><span aria-hidden="true">◇</span><small>Изображение готовится</small></div>}
+  {src&&!failed?<img src={src} loading="lazy" decoding="async" alt="" onError={()=>setFailed(true)}/>:<div className="sira492-placeholder"><span aria-hidden="true">◇</span><small>Изображение готовится</small></div>}
  </div>;
 }
 export function ArtifactCard({item,onOpen,children,test=false,showId=false}:{item:ArtifactSummary;onOpen:()=>void;children?:React.ReactNode;test?:boolean;showId?:boolean}){
