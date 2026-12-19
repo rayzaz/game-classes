@@ -75,7 +75,12 @@ export function createReviewRepository(store,{readInventory,now=()=>new Date().t
   if(ds.every(d=>equal(d,c.info.latest.get(d.cell))))return view(c.doc,c.info,true);
   check(c.info.count+ds.length<=MAX_RECORDS,'REVIEW_JOURNAL_FULL');const body={version:expectedVersion+1,actor,at:now(),requestHash,previousHash:c.info.previousHash,decisions:ds};const doc={...c.doc,batches:[...c.doc.batches,{...body,hash:hash(body)}]};check(Buffer.byteLength(JSON.stringify(doc))<=MAX_BYTES,'REVIEW_JOURNAL_FULL');inspect(owner,doc);
   // CAS and strong readback. A lost response is accepted only if the exact batch exists.
-  try{const r=await store.setJSON(key(owner),doc,c.etag===null?{onlyIfNew:true}:{onlyIfMatch:c.etag});if(r?.modified===false)fail('STALE_REVIEW_VERSION');}catch(e){if(e?.code==='STALE_REVIEW_VERSION')throw e;}
-  const confirmed=await load(owner);check(confirmed.info.receipts.has(requestHash),'REVIEW_SAVE_UNCONFIRMED');return view(confirmed.doc,confirmed.info);
+  try{await store.setJSON(key(owner),doc,c.etag===null?{onlyIfNew:true}:{onlyIfMatch:c.etag});}catch{/* read back even when the response was lost */}
+  const confirmed=await load(owner);
+  if(confirmed.info.receipts.has(requestHash))return view(confirmed.doc,confirmed.info);
+  // A conditional-write refusal is not proof another administrator changed decisions.
+  // Distinguish an actually advanced version and an unconfirmed write; never force-write.
+  if(confirmed.doc.batches.length!==expectedVersion)fail('STALE_REVIEW_VERSION');
+  fail('REVIEW_SAVE_UNCONFIRMED');
  }});
 }
