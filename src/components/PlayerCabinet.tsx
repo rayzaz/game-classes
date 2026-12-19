@@ -1,4 +1,4 @@
-import {artifactDisplayText} from './player/ArtifactCatalogV492';
+import LegacyArtifactRow from './player/LegacyArtifactRow';
 import React, { useEffect, useState, } from 'react';
 import SummonProfiles, { SummonCollection, visibleSpellEffect } from './spells/SummonProfiles';
 import PlayerEvents from './player/PlayerEvents';
@@ -914,7 +914,7 @@ function InventoryCategory({
                                                 `${title}-${item}-${index}`
                                             }
                                         >
-                                            {artifactDisplayText(item)}
+                                            {['Голова и шея','Торс','Плечи и руки','Пояс','Спина','Ноги и обувь','Амулеты'].includes(title)?<LegacyArtifactRow raw={item}/>:item}
                                         </div>
                                     )
                                 )

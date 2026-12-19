@@ -22,3 +22,15 @@ dialog.sira492-description{box-sizing:border-box;position:fixed;inset:0;margin:a
 @media(max-width:480px){.sira492-grid{grid-template-columns:repeat(auto-fill,minmax(min(120px,100%),min(155px,100%)));gap:8px}}
 
 .sira109-stock-thumb{width:68px;flex:0 0 68px;min-width:0}.sira109-stock-thumb .sira492-image{width:68px;height:68px;aspect-ratio:1}.sira109-stock-thumb .sira492-placeholder small{display:none}.sira109-stock-thumb .sira492-placeholder span{font-size:20px}
+
+/* Inventory V110: compact legacy previews and consistent responsive item cards. */
+.sira110-legacy-row{display:flex;align-items:center;gap:10px;min-width:0;width:100%;padding:3px 0;text-align:left;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.sira110-legacy-row:disabled{opacity:1;cursor:default}.sira110-legacy-art{width:52px;flex:0 0 52px}.sira110-legacy-art .sira492-placeholder small{display:none}.sira110-legacy-art .sira492-placeholder span{font-size:22px}
+.sira110-legacy-copy{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}.sira110-legacy-copy small{opacity:.75}
+.sira110-inventory-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}.sira110-inventory-head h3,.sira110-inventory-head p{margin:0}.sira110-inventory-head p{opacity:.76;font-size:13px;margin-top:5px}
+.sira110-inventory-controls{display:flex;flex-wrap:wrap;gap:8px;margin:15px 0}.sira110-inventory-controls input,.sira110-inventory-controls select{background:transparent;color:inherit;border:1px solid #797287;border-radius:9px;padding:9px;font:inherit;min-width:0}.sira110-inventory-controls input{flex:1 1 220px}.sira110-inventory-controls select{flex:0 1 auto}.sira110-inventory-controls option{color:#282331;background:#fff}
+.sira110-stock-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(155px,100%),1fr));gap:12px;align-items:stretch}
+.sira110-stock-grid .sira492-card{padding:9px;border-radius:12px}.sira110-stock-grid .sira492-card-open strong{font-size:14px}.sira110-stock-counts{display:flex;gap:6px;justify-content:space-between;border-top:1px solid #7775;padding-top:8px;font-size:12px}.sira110-stock-actions{display:flex;flex-wrap:wrap;gap:5px}.sira110-stock-actions .nero-button{flex:1 1 62px;width:auto}
+.sira110-inventory-status{display:grid;gap:5px;margin:10px 0;padding:10px;border:1px solid #7776;border-radius:10px;font-size:13px}.sira110-inventory-status progress{width:100%;height:5px;accent-color:#9d7adb}
+@media(max-width:480px){.sira110-stock-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.sira110-legacy-art{width:42px;flex-basis:42px}}
+.sira110-stock-grid .sira492-rarity{color:inherit;border-left:3px solid var(--artifact-rarity);padding-left:6px}

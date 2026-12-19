@@ -26,10 +26,12 @@ export function loadArtifactCatalog(){if(!summaryPromise)summaryPromise=get('').
 function loadDetail(id:string){let p=detailCache.get(id);if(!p){p=get('?id='+encodeURIComponent(id)).then(d=>d.item as ArtifactDetail).catch(e=>{detailCache.delete(id);throw e;});detailCache.set(id,p);}return p;}
 const colors:Record<string,string>={'Слабый':'#a1a1aa','Средний':'#86c69e','Сильный':'#8cb9f5','Легендарный':'#e5bf74','Мифический':'#d7a2ef'};
 export function ArtifactImage({id,large=false}:{id:string;large?:boolean}){
- const [failed,setFailed]=useState(false),[src,setSrc]=useState('');
- useEffect(()=>{let alive=true;const load=()=>{setFailed(false);loadImageIndex().then(index=>{if(alive)setSrc(imageUrl(index,id));});};setSrc('');load();window.addEventListener(IMAGE_EVENT,load);return()=>{alive=false;window.removeEventListener(IMAGE_EVENT,load);};},[id]);
+ const [failed,setFailed]=useState(false),[src,setSrc]=useState(''),[ready,setReady]=useState(false);const retried=useRef(false);
+ useEffect(()=>{let alive=true;const load=()=>{retried.current=false;setFailed(false);setReady(false);loadImageIndex().then(index=>{if(alive){setSrc(imageUrl(index,id));setReady(true);}});};setSrc('');load();window.addEventListener(IMAGE_EVENT,load);return()=>{alive=false;window.removeEventListener(IMAGE_EVENT,load);};},[id]);
+ function imageError(){if(retried.current){setFailed(true);return;}retried.current=true;loadImageIndex(true).then(index=>{const next=imageUrl(index,id);if(next&&next!==src)setSrc(next);else setFailed(true);});}
+
  return <div className={'sira492-image'+(large?' sira492-image-large':'')}>
-  {src&&!failed?<img src={src} loading="lazy" decoding="async" alt="" onError={()=>setFailed(true)}/>:<div className="sira492-placeholder"><span aria-hidden="true">◇</span><small>Изображение готовится</small></div>}
+  {src&&!failed?<img src={src} loading="lazy" decoding="async" alt="" onError={imageError}/>:<div className="sira492-placeholder"><span aria-hidden="true">◇</span><small>{ready?'Нет изображения':'Загрузка…'}</small></div>}
  </div>;
 }
 export function ArtifactCard({item,onOpen,children,test=false,showId=false}:{item:ArtifactSummary;onOpen:()=>void;children?:React.ReactNode;test?:boolean;showId?:boolean}){
@@ -45,7 +47,7 @@ export function ArtifactDescription({id,onClose,showId=false}:{id:string;onClose
  useEffect(()=>{let alive=true;setData(null);setError('');loadDetail(id).then(d=>{if(alive)setData(d);},e=>{if(alive)setError(e.message);});return()=>{alive=false;};},[id]);
  return <dialog ref={dialog} className="nero-panel sira492-description" aria-label="Описание артефакта" onCancel={e=>{e.preventDefault();onClose();}}>
   <button type="button" className="nero-button" onClick={onClose}>Закрыть описание</button>
-  {error?<p role="alert">{error}</p>:data?<><div className="sira492-description-head"><ArtifactImage key={data.id} id={data.id} large/><div><small>{data.rarity}</small><h3>{artifactDisplayName(data.name,data.id)}</h3>{showId&&<p>{data.id}</p>}<p>{data.category}</p><p>Механика: {data.mechanicsStatus}</p><p>Выпадение отключено</p></div></div><p className="sira492-copy">{data.description||'Описание не указано'}</p><details><summary>Условия и ограничения</summary><dl>{Object.entries(data.details).map(([k,v])=><React.Fragment key={k}><dt>{k}</dt><dd>{String(v)}</dd></React.Fragment>)}</dl></details>{data.effects.length>0&&<details><summary>Эффекты из каталога (не активированы)</summary>{data.effects.map((e,i)=><dl key={i}>{Object.entries(e).filter(([k])=>k!=='ID эффекта').map(([k,v])=><React.Fragment key={k}><dt>{k}</dt><dd>{String(v)}</dd></React.Fragment>)}</dl>)}</details>}</>:<p>Загрузка описания…</p>}
+  {error?<p role="alert">{error}</p>:data?<><div className="sira492-description-head"><ArtifactImage key={data.id} id={data.id} large/><div><small>{data.rarity}</small><h3>{artifactDisplayName(data.name,data.id)}</h3>{showId&&<p>{data.id}</p>}<p>{data.category}</p>{showId&&data.mechanicsStatus&&<p>Механика: {data.mechanicsStatus}</p>}</div></div><p className="sira492-copy">{data.description||'Описание не указано'}</p>{Object.keys(data.details).length>0&&<details><summary>Условия и ограничения</summary><dl>{Object.entries(data.details).map(([k,v])=><React.Fragment key={k}><dt>{k}</dt><dd>{String(v)}</dd></React.Fragment>)}</dl></details>}{data.effects.length>0&&<details><summary>Эффекты из каталога (не активированы)</summary>{data.effects.map((e,i)=><dl key={i}>{Object.entries(e).filter(([k])=>k!=='ID эффекта').map(([k,v])=><React.Fragment key={k}><dt>{k}</dt><dd>{String(v)}</dd></React.Fragment>)}</dl>)}</details>}</>:<p>Загрузка описания…</p>}
  </dialog>;
 }
 export function ArtifactCatalogBrowser(){

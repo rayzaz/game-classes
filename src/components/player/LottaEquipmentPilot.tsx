@@ -1,5 +1,6 @@
+import LegacyArtifactRow from './LegacyArtifactRow';
 import React,{useEffect,useRef,useState} from 'react';
-import {ArtifactCard,ArtifactDescription,artifactDisplayName,artifactDisplayText,ArtifactCatalogBrowser,loadArtifactCatalog,type ArtifactSummary} from './ArtifactCatalogV492';
+import {ArtifactCard,ArtifactDescription,artifactDisplayName,ArtifactCatalogBrowser,loadArtifactCatalog,type ArtifactSummary} from './ArtifactCatalogV492';
 import {callC8,newC8Op,C8_SAFE_REJECTION,type C8Stock,type C8Row,type C8Op} from './lotta-stock-c8-client';
 type Stock={owned:number;equipped:number;reserved:number;available:number;testOnly:boolean};
 type C7Stock={testOnly:true;items:{catalogId:string;name:string;quantity:number;confirmedQuantity:number}[]};
@@ -59,7 +60,7 @@ export default function LottaEquipmentPilot({onChanged,eventView=false,inventory
     <div style={{flex:1,minWidth:125}}><strong>{item.name}</strong><div>{item.equipped?'Надет':'В хранилище'}</div></div>
     {storage&&stockLabel(item)}{storage&&item.equipped?null:action(item)}
   </div>;};
-  const legacy=(values:string[]|undefined)=>(values||[]).filter(v=>!loaded||(v!==PILOT_NAME&&!/^ТЕСТ V49 — ART-\d{4}$/.test(v)&&!/^ТЕСТ V49 — ART-0213 [0-9]+ шт$/.test(v)&&!/^ТЕСТ V49 C7 — ART-[0-9]{4} [0-9]+ шт$/.test(v)&&!(stockC8&&stockC8.operations>0&&v.startsWith('ТЕСТ V49 C8 — ')))).map((v,i)=><div className="nero-item" key={'legacy-'+i}>{artifactDisplayText(v)}</div>);
+  const legacy=(values:string[]|undefined)=>(values||[]).filter(v=>!loaded||(v!==PILOT_NAME&&!/^ТЕСТ V49 — ART-\d{4}$/.test(v)&&!/^ТЕСТ V49 — ART-0213 [0-9]+ шт$/.test(v)&&!/^ТЕСТ V49 C7 — ART-[0-9]{4} [0-9]+ шт$/.test(v)&&!(stockC8&&stockC8.operations>0&&v.startsWith('ТЕСТ V49 C8 — ')))).map((v,i)=><div className="nero-item" key={'legacy-'+i}><LegacyArtifactRow raw={v}/></div>);
   if(eventView)return <section className="nero-panel" aria-label="Текущая экипировка">
     <h3>Текущая экипировка</h3>
     <p>Надетые тестовые артефакты автоматически учитываются на тестовых ивентах. После старта действует зафиксированный набор в карточке ивента.</p>
