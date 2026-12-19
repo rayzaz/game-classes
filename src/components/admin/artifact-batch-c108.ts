@@ -57,6 +57,34 @@ export function stageBatch(s:BatchState,e:BatchEntry):BatchState{
  if(entries.length+done.length>=MAX_BATCH)fail('BATCH_LIMIT');
  return {...s,entries:[...entries,e],done,started:false,flight:null};
 }
+// Only exact catalog identities or an explicitly saved, same-row catalog decision
+// may be selected together. Historical guesses, ambiguous matches, and personal
+// decisions are never silently selected. Protected rows require a manual choice.
+export function bulkCandidates(rows:InventoryRow[],report:Report,decisions:Record<string,Decision>,ids:Set<string>,active:boolean,canRebind:(row:InventoryRow)=>boolean):BatchEntry[]{
+ const out:BatchEntry[]=[];
+ for(const row of rows){
+  if(!canRebind(row))continue;
+  const d=decisions[row.cell],sameRow=!!d&&d.owner===report.summary.owner&&d.cell===row.cell&&d.raw===row.raw&&d.area===row.area&&d.quantity===row.quantity;
+  if(d&&!sameRow)continue;
+  if(d&&sameRow&&d.kind==='legacy')continue;
+  if(d&&sameRow&&d.kind==='catalog'&&!active)continue;
+  const id=d&&sameRow&&d.kind==='catalog'?d.catalogId:row.identity==='EXACT'&&row.catalogId&&row.candidates.every(c=>c===row.catalogId)?row.catalogId:null;
+  if(!id||!ids.has(id))continue;
+  const entry:BatchEntry={cell:row.cell,area:row.area,raw:row.raw,quantity:row.quantity,kind:active?'rebind':'catalog',catalogId:id};
+  if(isEntry(entry))out.push(entry);
+ }
+ return out;
+}
+export function bulkStage(s:BatchState,candidates:BatchEntry[]):BatchState{
+ if(s.flight)fail('BATCH_PENDING');
+ let next=s;
+ for(const candidate of candidates){
+  if(next.entries.some(e=>e.cell===candidate.cell)||next.entries.length&&next.done.some(e=>e.cell===candidate.cell))continue;
+  if(next.entries.length+(next.entries.length?next.done.length:0)>=MAX_BATCH)break;
+  next=stageBatch(next,candidate);
+ }
+ return next;
+}
 export function removeBatch(s:BatchState,cell:string):BatchState{
  if(s.flight)fail('BATCH_PENDING');
  return {...s,entries:s.entries.filter(e=>e.cell!==cell)};
