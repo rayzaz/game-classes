@@ -102,3 +102,15 @@
     max-height:clamp(180px,35vh,320px);
   }
 }
+
+/* C108: selection tray shares the existing feedback region, not a second overlay. */
+.c107-workspace .c108-batch{display:grid;gap:7px;padding:12px;border:1px solid var(--admin-accent);border-radius:10px;background:var(--admin-panel-strong)}
+.c107-workspace .c108-batch .sirair-line>div:first-child{display:grid;gap:3px}
+.c107-workspace .c108-progress{display:grid;gap:3px}
+.c107-workspace .c108-batch-list{display:grid;gap:5px;max-height:180px;overflow:auto}
+.c107-workspace .c108-batch-entry{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px;border-bottom:1px solid var(--admin-line)}
+.c107-workspace .c108-batch-entry>span{display:grid;gap:3px;overflow-wrap:anywhere;min-width:0}
+.c107-workspace .c108-row-choice{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--admin-text);padding:6px 9px;border-radius:6px;background:color-mix(in srgb,var(--admin-accent) 10%,var(--admin-panel-strong))}
+.c107-workspace .c108-selected{border-color:var(--admin-accent);border-left:3px solid var(--admin-accent)}
+/* On short screens, feedback remains in the document flow to avoid covering the editor. */
+@media(max-height:620px){.c107-workspace .c107-feedback{position:static;max-height:none}}
