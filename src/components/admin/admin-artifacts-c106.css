@@ -42,3 +42,63 @@
 @media(max-width:480px){.c107-workspace .c107-row-actions .c107-select{flex-basis:100%}.c107-workspace .c107-feedback{top:0}.c107-workspace .c107-row{padding:10px}}
 
 .c107-workspace .c107-owners select{font:inherit;color:var(--admin-text);background:var(--admin-panel-strong);border:1px solid var(--admin-line);border-radius:8px;padding:8px}
+
+/* C107.1: keep both columns in normal flow; the owner list owns its own scroll. */
+.admin-root .sirair.c107-workspace .sirair-work{
+  display:grid;
+  grid-template-columns:minmax(230px,300px) minmax(0,1fr);
+  grid-template-rows:auto;
+  align-items:start;
+  align-content:start;
+  height:auto;
+  min-height:0;
+  max-height:none;
+  overflow:visible;
+}
+.admin-root .sirair.c107-workspace .c107-owners{
+  position:static;
+  inset:auto;
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  align-self:start;
+  height:auto;
+  min-height:0;
+  max-height:none;
+  overflow:visible;
+}
+.admin-root .sirair.c107-workspace .c107-owners > :not(.sirair-owner-list){
+  flex:0 0 auto;
+}
+.admin-root .sirair.c107-workspace .c107-owners .sirair-owner-list{
+  position:static;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  grid-auto-rows:max-content;
+  align-content:start;
+  flex:0 1 auto;
+  min-height:0;
+  max-height:clamp(200px,48vh,640px);
+  overflow-y:auto;
+  overflow-x:hidden;
+}
+.admin-root .sirair.c107-workspace .sirair-detail{
+  align-self:start;
+  min-width:0;
+  min-height:0;
+  height:auto;
+  max-height:none;
+  overflow:visible;
+}
+.admin-root .sirair.c107-workspace > .c106-service{
+  position:static;
+  min-width:0;
+  max-width:100%;
+  align-self:start;
+}
+@media(max-width:850px){
+  .admin-root .sirair.c107-workspace .sirair-work{grid-template-columns:minmax(0,1fr)}
+  .admin-root .sirair.c107-workspace .c107-owners .sirair-owner-list{
+    max-height:clamp(180px,35vh,320px);
+  }
+}
