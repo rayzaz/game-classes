@@ -53,3 +53,16 @@ export async function saveDirect(d:Decision,read:()=>Promise<Journal>,save:(vers
  }
  throw Error('REVIEW_SAVE_UNCONFIRMED');
 }
+
+// Final confirmation is based on a fresh read of the real inventory report,
+// not just on a server queue acknowledgement. The source must be converted
+// in place or empty after merging into another managed row.
+export function transferReadback(report:Report,stock:C9View,op:{sourceCell:string;catalogId:string;quantity:number}){
+ if(report.summary.owner!==stock.owner||!stock.active||!stock.stock||stock.sync?.status!=='synced'||stock.sync.pending)return false;
+ const target=stock.stock.items.find(x=>x.catalogId===op.catalogId&&x.confirmedQuantity>=op.quantity);
+ if(!target)return false;
+ const dest=report.rows.find(r=>r.cell===target.cell);
+ if(!dest||!isManaged(dest,stock))return false;
+ if(target.cell===op.sourceCell)return true;
+ return !report.rows.some(r=>r.cell===op.sourceCell);
+}

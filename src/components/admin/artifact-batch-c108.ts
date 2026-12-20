@@ -15,6 +15,8 @@ export type BatchAdapter={
  saveJournal:(version:number,ds:Decision[])=>Promise<Journal>;
  change:(op:BatchOp)=>Promise<C9View>;
  sync:()=>Promise<C9View>;
+ connect?:()=>Promise<C9View>;
+ verifyTransfer?:(op:BatchOp)=>Promise<void>;
  persist:(value:BatchState)=>void;
  onStock:(v:C9View)=>void;
  onJournal:(v:Journal)=>void;
@@ -60,17 +62,17 @@ export function stageBatch(s:BatchState,e:BatchEntry):BatchState{
 // Only exact catalog identities or an explicitly saved, same-row catalog decision
 // may be selected together. Historical guesses, ambiguous matches, and personal
 // decisions are never silently selected. Protected rows require a manual choice.
-export function bulkCandidates(rows:InventoryRow[],report:Report,decisions:Record<string,Decision>,ids:Set<string>,active:boolean,canRebind:(row:InventoryRow)=>boolean):BatchEntry[]{
+export function bulkCandidates(rows:InventoryRow[],report:Report,decisions:Record<string,Decision>,ids:Set<string>,_active:boolean,canRebind:(row:InventoryRow)=>boolean):BatchEntry[]{
  const out:BatchEntry[]=[];
  for(const row of rows){
   if(!canRebind(row))continue;
   const d=decisions[row.cell],sameRow=!!d&&d.owner===report.summary.owner&&d.cell===row.cell&&d.raw===row.raw&&d.area===row.area&&d.quantity===row.quantity;
   if(d&&!sameRow)continue;
-  if(d&&sameRow&&d.kind==='legacy')continue;
-  if(d&&sameRow&&d.kind==='catalog'&&!active)continue;
+  if(d&&sameRow&&(d.kind==='legacy'||d.kind==='catalog'&&d.proposedQuantity!==null&&d.proposedQuantity!==row.quantity))continue;
+  // Previously saved links can be physically transferred, including before activation.
   const id=d&&sameRow&&d.kind==='catalog'?d.catalogId:row.identity==='EXACT'&&row.catalogId&&row.candidates.every(c=>c===row.catalogId)?row.catalogId:null;
   if(!id||!ids.has(id))continue;
-  const entry:BatchEntry={cell:row.cell,area:row.area,raw:row.raw,quantity:row.quantity,kind:active?'rebind':'catalog',catalogId:id};
+  const entry:BatchEntry={cell:row.cell,area:row.area,raw:row.raw,quantity:row.quantity,kind:'rebind',catalogId:id};
   if(isEntry(entry))out.push(entry);
  }
  return out;
@@ -84,6 +86,10 @@ export function bulkStage(s:BatchState,candidates:BatchEntry[]):BatchState{
   next=stageBatch(next,candidate);
  }
  return next;
+}
+export function promoteCatalogEntries(s:BatchState,rows:InventoryRow[],canRebind:(row:InventoryRow)=>boolean):BatchState{
+ if(s.flight)return s;
+ return {...s,entries:s.entries.map(e=>e.kind==='catalog'&&rows.some(r=>rowMatches(e,r)&&canRebind(r))?{...e,kind:'rebind'}:e)};
 }
 export function removeBatch(s:BatchState,cell:string):BatchState{
  if(s.flight)fail('BATCH_PENDING');
@@ -117,7 +123,14 @@ export async function runBatch(initial:BatchState,a:BatchAdapter):Promise<BatchS
     persist({...s,flight:{kind:'journal',decisions,baseline:decisions.map(d=>j.decisions.find(x=>x.cell===d.cell)||null)}});
    }else{
     const e=s.entries[0];progress('Проверяем исходную строку '+e.cell);
-    const v=await fresh(),r=row(e,v);
+    let v=await fresh();let r=row(e,v);
+    if(!a.canRebind(r)||!e.catalogId||!a.validCatalog(e.catalogId)||e.quantity===null)fail('BATCH_ROW_UNSAFE '+e.cell);
+    if(!v.stock.active){
+     const connect=a.connect; if(!connect)throw Error('BATCH_STOCK_NOT_READY');
+     progress('Подключаем инвентарь без переноса остальных записей');
+     const connected=await connect();live();if(connected.owner!==s.owner||!connected.active||connected.sync?.pending||connected.sync?.status!=='synced')fail('BATCH_STOCK_NOT_READY');
+     a.onStock(connected);v=await fresh();r=row(e,v);
+    }
     if(!v.stock.active||!v.stock.stock||v.stock.sync?.pending||v.stock.sync?.status!=='synced'||v.stock.stock.operations>=v.stock.stock.limit)fail('BATCH_STOCK_NOT_READY');
     if(!a.canRebind(r)||!e.catalogId||!a.validCatalog(e.catalogId)||e.quantity===null)fail('BATCH_ROW_UNSAFE '+e.cell);
     // Persist the exact request, including the freshly read inventory revision, before sending.
@@ -151,6 +164,7 @@ export async function runBatch(initial:BatchState,a:BatchAdapter):Promise<BatchS
    live();if(v.owner!==s.owner||!v.active||!v.stock||!v.sync)fail('BATCH_WRONG_OWNER');a.onStock(v);
    if(v.sync?.pending){progress('Ждём подтверждения Google Таблицы: '+o.sourceCell);v=await a.sync();live();if(v.owner!==s.owner||!v.active||!v.stock||!v.sync)fail('BATCH_WRONG_OWNER');a.onStock(v);}
    if(!v.sync||v.sync.pending||v.sync.status!=='synced')fail('BATCH_WAITING_CONFIRMATION');
+   if(a.verifyTransfer){progress('Сверяем запись в Google Таблице: '+o.sourceCell);await a.verifyTransfer(o);live();}
    finish([o.sourceCell]);progress('Перенос подтверждён: '+o.sourceCell);
   }
  }

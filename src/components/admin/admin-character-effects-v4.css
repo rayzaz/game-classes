@@ -24,3 +24,5 @@
 .admin-effects-v4-preview>div{display:grid;gap:4px;padding:9px;border:1px solid #ffffff22;border-radius:8px}
 .admin-effects-v4-preview>div span{font-size:.84rem}.admin-effects-v4-preview>div strong{font-size:1.1rem}
 @media(max-width:700px){.admin-effects-v4-layout{grid-template-columns:minmax(0,1fr)}.admin-effects-v4-characters{max-height:230px}}
+
+.admin-effects-v4-editor{display:grid;min-width:0;margin:0;padding:0;border:0;gap:12px}.admin-effects-v111-race{border-color:var(--accent,#9979c9);box-shadow:inset 3px 0 0 var(--accent,#9979c9)}.admin-effects-v4-message progress{width:min(180px,100%);height:8px;vertical-align:middle;margin-right:8px}.admin-effects-v4-editor:disabled{opacity:.8}

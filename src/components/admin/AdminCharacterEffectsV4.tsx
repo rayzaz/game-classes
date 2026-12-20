@@ -4,6 +4,7 @@ import {
   EFFECT_STATS_V4, calculateEffectsV4, effectsV4Text, applyRaceV4, normalizeRaceV4, DEFAULT_RACE_V4,
   type EffectSourceV4, type EffectStatV4, type EffectV4, type CharacterEffectsV4, type StatsV4,
 } from '../../lib/characterEffectsV4';
+import { editableRaceProfile, orderedEffectSources } from './race-editor-v111';
 import './admin-character-effects-v4.css';
 
 const API = '/.netlify/functions/admin-character-effects-v4';
@@ -42,7 +43,7 @@ export default function AdminCharacterEffectsV4({ characters }: { characters: Ad
       const data = await response.json() as Loaded;
       if (!response.ok || !data.ok) throw new Error(data.error || 'Не удалось загрузить эффекты');
       if (id !== activeId.current) return;
-      setDraft(data.profile);
+      setDraft(editableRaceProfile(data.profile));
       setRaceDraft(normalizeRaceV4(data.profile.race));
       const rawBase: Partial<StatsV4> = {};
       Object.entries(data.effectiveStatsV4?.stats || {}).forEach(([key, value]) => { rawBase[key as EffectStatV4] = Number(value); });
@@ -75,9 +76,9 @@ export default function AdminCharacterEffectsV4({ characters }: { characters: Ad
     setDraft(next);
     setRaceDraft(next.race);
     setMessage(changed && next.race !== DEFAULT_RACE_V4
-      ? 'Новая раса применена. Модификаторы прежней расы сброшены — добавь эффекты новой расы.'
+      ? 'Раса изменена в черновике. Добавь модификаторы в блоке ниже и нажми «Сохранить в Google».'
       : next.race === DEFAULT_RACE_V4
-        ? 'Установлена базовая раса Человек. Расовые модификаторы удалены из расчёта.'
+        ? 'В черновике установлена раса Человек. Чтобы применить изменение в игре, сохрани в Google.'
         : 'Раса подтверждена.');
   }
   const preview = draft ? calculateEffectsV4(base, draft.sources) : null;
@@ -91,7 +92,7 @@ export default function AdminCharacterEffectsV4({ characters }: { characters: Ad
       });
       const data = await response.json() as Loaded;
       if (!response.ok || !data.ok) throw new Error(data.error || 'Не удалось сохранить');
-      setDraft(data.profile);
+      setDraft(editableRaceProfile(data.profile));
       setRaceDraft(normalizeRaceV4(data.profile.race));
       setMessage(data.globalSync?.ok ? 'Сохранено в личной Google-таблице и глобальной сводке ОСНОВНАЯ / СИСТЕМА.' : 'Личная таблица сохранена. Глобальная сводка не подтвердилась: ' + (data.globalSync?.warnings?.join('; ') || 'Проверь версию Google Apps Script.'));
       // Reload from Google to confirm persistence and update derived stats.
@@ -99,7 +100,7 @@ export default function AdminCharacterEffectsV4({ characters }: { characters: Ad
       const checked = await fetch(`${API}?characterId=${encodeURIComponent(characterId)}&t=${Date.now()}`, {cache:'no-store'});
       const confirmation = await checked.json() as Loaded;
       if (!checked.ok || !confirmation.ok || confirmation.profile.revision !== revision) throw Error('Запись сделана, но повторное чтение Google не подтвердило ревизию');
-      setDraft(confirmation.profile);
+      setDraft(editableRaceProfile(confirmation.profile));
       setRaceDraft(normalizeRaceV4(confirmation.profile.race));
     } catch (error) { setMessage(error instanceof Error ? error.message : String(error)); }
     finally { setSaving(false); }
@@ -107,7 +108,7 @@ export default function AdminCharacterEffectsV4({ characters }: { characters: Ad
 
   return <section className="admin-effects-v4">
     <header className="admin-effects-v4-header">
-      <div><h2>Расы и особенности · V4</h2><p>Индивидуальные бонусы, книжные особенности и расовые способности. Старый лист и формулы не изменяются.</p></div>
+      <div><h2>Расы и особенности · C111</h2><p>Индивидуальные бонусы, книжные особенности и расовые способности. Старый лист и формулы не изменяются.</p></div>
       <button type="button" className="admin-button" disabled={!draft || saving || working || normalizeRaceV4(raceDraft).toLowerCase() !== normalizeRaceV4(draft.race).toLowerCase()} onClick={() => void save()}>{saving ? 'Сохраняю…' : 'Сохранить в Google'}</button>
     </header>
     <div className="admin-effects-v4-layout">
@@ -119,17 +120,20 @@ export default function AdminCharacterEffectsV4({ characters }: { characters: Ad
       <div className="admin-effects-v4-content">
         {working ? <p>Читаю особенности из Google…</p> : null}
         {message ? <p className="admin-effects-v4-message" role="status">{message}</p> : null}
-        {draft && selected ? <>
+        {saving && <div role="status" className="admin-effects-v4-message"><progress aria-label="Сохранение в Google" /> <span>Записываем и повторно читаем Google Таблицу…</span></div>}
+        {draft && selected ? <fieldset className="admin-effects-v4-editor" disabled={saving} aria-busy={saving}>
           <section className="admin-effects-v4-card">
             <h3>Раса · {selected.name}</h3>
             <label>Название расы<input value={raceDraft} onChange={(e) => setRaceDraft(e.target.value)} placeholder="Демон, ведьма, вампир…" /></label>
             <div className="admin-effects-v4-actions"><button type="button" disabled={normalizeRaceV4(raceDraft).toLowerCase() === normalizeRaceV4(draft.race).toLowerCase()} onClick={applyRace}>Применить расу</button></div>
             <small>Человек присваивается автоматически и не имеет отдельной записи модификаторов. При смене нечеловеческой расы старые расовые эффекты сбрасываются, чтобы бонусы предыдущей расы не переносились.</small>
           </section>
-          {draft.sources.map((source, i) => <section className="admin-effects-v4-card" key={source.id}>
-            <div className="admin-effects-v4-card-head"><h3>{source.kind === 'race' ? 'Расовые эффекты' : `Особенность ${i+1}`}</h3>
+          {orderedEffectSources(draft).map(({source, i}) => <section className={'admin-effects-v4-card'+(source.kind==='race'?' admin-effects-v111-race':'')} key={source.id}>
+            <div className="admin-effects-v4-card-head"><h3>{source.kind === 'race' ? 'Расовые эффекты · '+draft.race : `Особенность ${draft.sources.slice(0,i+1).filter(s=>s.kind==='feature').length}`}</h3>
               {source.kind !== 'race' ? <button type="button" onClick={() => changeSource(i,{archived:!source.archived,enabled:source.archived})}>{source.archived ? 'Вернуть' : 'Архивировать'}</button> : null}
             </div>
+            <div className="admin-effects-v4-actions"><button type="button" onClick={() => changeSource(i,{effects:[...source.effects,{id:newId('effect'),kind:'modifier',stat:'attack',mode:'flat',value:0,trigger:'always'}]})} disabled={source.effects.length >= 12}>+ Добавить модификатор</button>
+              <button type="button" disabled={source.effects.length >= 12} onClick={() => changeSource(i,{effects:[...source.effects,{id:newId('effect'),kind:'ability',abilityName:'Новая способность',description:'',trigger:'always'}]})}>+ Добавить способность</button></div>
             <div className="admin-effects-v4-fields">
               <label>Название<input value={source.name} onChange={(e) => changeSource(i,{name:e.target.value})} disabled={source.kind==='race'} /></label>
               <label>Источник<select value={source.origin} disabled={source.kind==='race'} onChange={(e) => changeSource(i,{origin:e.target.value as EffectSourceV4['origin']})}>{ORIGINS.map(([id,label]) => <option key={id} value={id}>{label}</option>)}</select></label>
@@ -151,14 +155,13 @@ export default function AdminCharacterEffectsV4({ characters }: { characters: Ad
               <label>Пояснение / условие<input value={effect.description || ''} onChange={(e)=>changeEffect(i,j,{description:e.target.value})} /></label>
               <small>{effectsV4Text(effect)}</small>
             </div>)}
-            <div className="admin-effects-v4-actions"><button type="button" onClick={() => changeSource(i,{effects:[...source.effects,{id:newId('effect'),kind:'modifier',stat:'attack',mode:'flat',value:0,trigger:'always'}]})} disabled={source.effects.length >= 12}>+ Модификатор</button>
-              <button type="button" disabled={source.effects.length >= 12} onClick={() => changeSource(i,{effects:[...source.effects,{id:newId('effect'),kind:'ability',abilityName:'Новая способность',description:'',trigger:'always'}]})}>+ Способность</button></div>
+
           </section>)}
           <button type="button" className="admin-effects-v4-add" disabled={draft.sources.length >= 45} onClick={addFeature}>+ Добавить особенность (книга / РП / проклятие)</button>
           <section className="admin-effects-v4-card"><h3>Предварительный расчёт · постоянные эффекты</h3><p><small>Суммы процентов складываются; формула: max(0, (база + числовые бонусы) × (1 + проценты / 100)). Условные и боевые эффекты не увеличивают постоянные показатели.</small></p>
             <div className="admin-effects-v4-preview">{EFFECT_STATS_V4.map(([key,label]) => <div key={key}><span>{label}</span><strong>{preview?.breakdown[key]?.total ?? 0}</strong><small>({preview?.breakdown[key]?.base ?? 0} + {preview?.breakdown[key]?.flat ?? 0}) · {preview?.breakdown[key]?.percent ?? 0}%</small></div>)}</div>
           </section>
-        </> : !working && !message ? <p>Выбери персонажа.</p> : null}
+        </fieldset> : !working && !message ? <p>Выбери персонажа.</p> : null}
       </div>
     </div>
   </section>;

@@ -122,3 +122,8 @@
 .c107-workspace .c1082-check input[type=checkbox]{width:20px;height:20px;min-width:20px;min-height:20px;margin:0;padding:0;accent-color:var(--admin-accent);cursor:pointer}
 .c107-workspace .c107-row-title>.c1082-check+div{flex:1 1 160px;min-width:0}
 .c107-workspace .c108-batch .sirair-primary{font-weight:700;min-height:42px}
+
+/* C111: a visible action for decisions previously stored without migration. */
+.c107-workspace .c111-saved-transfer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:12px;border:1px solid var(--admin-accent);border-radius:9px;background:color-mix(in srgb,var(--admin-accent) 8%,var(--admin-panel-strong))}
+.c107-workspace .c111-saved-transfer>div{display:grid;gap:4px;flex:1 1 210px}
+.c107-workspace .c111-saved-transfer .sirair-primary{min-height:42px;font-weight:700}
