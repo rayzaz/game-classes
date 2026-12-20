@@ -1290,11 +1290,13 @@ export default function PlayerCabinet({
         };
         const timer = window.setInterval(() => { void refreshDetails(); }, 90_000);
         window.addEventListener('focus', refreshDetails);
+        window.addEventListener('sira:inventory-refresh', refreshDetails);
         document.addEventListener('visibilitychange', refreshDetails);
         return () => {
             active = false;
             window.clearInterval(timer);
             window.removeEventListener('focus', refreshDetails);
+            window.removeEventListener('sira:inventory-refresh', refreshDetails);
             document.removeEventListener('visibilitychange', refreshDetails);
         };
     }, [characterId, adminView, view]);
@@ -1765,27 +1767,7 @@ export default function PlayerCabinet({
 
             <div className="sira-cabinet-content" hidden={cabinetTab !== 'inventory'}>
                 {!adminView && cabinetTab === 'inventory' ? <InventoryArtifactPurchases key={characterId} characterId={characterId}/> : null}
-                {characterId === 'lotta-farren' && cabinetTab === 'inventory' ? <LottaEquipmentPilot key={characterId} inventory={inventory}/> : cabinetTab === 'inventory' ? <C9PlayerInventory key={characterId} owner={characterId}>{hidden=><>
-                <section className="nero-panel">
-                    <SectionTitle eyebrow="" title="Экипировка"/>
-                    <div className="nero-inventory-grid">
-                        <InventoryCategory icon="🎩" title="Голова и шея" items={inventory.equipment.headNeck.filter(x=>!hidden.has(x))}/>
-                        <InventoryCategory icon="👕" title="Торс" items={inventory.equipment.torso.filter(x=>!hidden.has(x))}/>
-                        <InventoryCategory icon="🧤" title="Плечи и руки" items={inventory.equipment.shouldersArms.filter(x=>!hidden.has(x))}/>
-                        <InventoryCategory icon="🪢" title="Пояс" items={inventory.equipment.belt.filter(x=>!hidden.has(x))}/>
-                        <InventoryCategory icon="🧥" title="Спина" items={inventory.equipment.back.filter(x=>!hidden.has(x))}/>
-                        <InventoryCategory icon="🥾" title="Ноги и обувь" items={inventory.equipment.legsShoes.filter(x=>!hidden.has(x))}/>
-                    </div>
-                </section>
-                <section className="nero-panel">
-                    <SectionTitle eyebrow="" title="Хранилище"/>
-                    <div className="nero-inventory-grid nero-inventory-grid-4">
-                        <InventoryCategory icon="🧪" title="Зелья" items={inventory.storage.potions}/>
-                        <InventoryCategory icon="📿" title="Амулеты" items={inventory.storage.amulets.filter(x=>!hidden.has(x))}/>
-                        <InventoryCategory icon="📜" title="Ценные бумаги" items={inventory.storage.securities}/>
-                        <InventoryCategory icon="🎒" title="Всякая всячина" items={inventory.storage.miscellaneous}/>
-                    </div>
-                </section></>}</C9PlayerInventory> : null}
+                {characterId === 'lotta-farren' && cabinetTab === 'inventory' ? <LottaEquipmentPilot key={characterId} inventory={inventory}/> : cabinetTab === 'inventory' ? <C9PlayerInventory key={characterId} owner={characterId} inventory={inventory}/> : null}
             </div>
 
             <div className="sira-cabinet-content" hidden={cabinetTab !== 'finance'}>

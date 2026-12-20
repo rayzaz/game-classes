@@ -3,7 +3,7 @@ import type {AdminCharacterSummary} from './AdminCharacters';
 import {ArtifactDescription,artifactAdminName,artifactAdminText,loadArtifactCatalog,type ArtifactSummary} from '../player/ArtifactCatalogV492';
 import type {C9View} from '../player/ManagedStockC9';
 import {type Owner,type Report,type InventoryRow,type Decision,norm,suggestions,makeDecision,parseDrafts,decisionKey,readQueue} from './inventory-review-model';
-import {type OwnerSnapshot,type Filters,type Journal,oldRows,canRebind,rowState,summarize,matchesFilter,sameRow,sameDecision,saveDirect,transferReadback} from './artifact-workspace-c107';
+import {type OwnerSnapshot,type Filters,type Journal,oldRows,canRebind,rebindBlockReason,rowState,summarize,matchesFilter,sameRow,sameDecision,saveDirect,transferReadback} from './artifact-workspace-c107';
 import {type BatchEntry,type BatchKind,type BatchState,MAX_BATCH,emptyBatch,parseBatch,stageBatch,removeBatch,runBatch,bulkCandidates,bulkStage,promoteCatalogEntries} from './artifact-batch-c108';
 import LottaStockAdminC8 from './LottaStockAdminC8';
 import BulkConnectC9 from './BulkConnectC9';
@@ -73,13 +73,14 @@ function LegacyRow({row,report,decision,draft,items,ready,active,busy,disabled,o
   {staged&&<div className="c108-row-choice"><strong>{staged.kind==='legacy'?'В пакете: индивидуальный':staged.kind==='catalog'?'В пакете: сохранить связь с '+staged.catalogId:'В пакете: перенести в '+staged.catalogId}</strong><button type="button" disabled={busy||disabled} onClick={onRemove}>Убрать</button></div>}
   {hasUnsaved&&<small>Есть прежний черновик. Он не менял имущество.</small>}
   {hints.note&&<small>{hints.note}</small>}
-  {!can&&<small className="c107-warn">Особая или экипированная запись. Можно сохранить соответствие либо оставить индивидуальной; таблица не будет переписана автоматически.</small>}
+  {!can&&<small className="c107-warn">Перенос недоступен: {rebindBlockReason(row)} Можно сохранить связь или оставить индивидуальным.</small>}{can&&row.reasons.includes('DUPLICATE_OR_OVERLAP_REVIEW')&&<small>Есть совпадающие записи. При выборе одного артефакта количества будут объединены без выдачи дополнительных предметов.</small>}
   {state==='individual'&&<small>Остаётся в прежнем виде и количестве.</small>}{state==='matched'&&!active&&decision?.revision!==report.summary.sourceRevision&&<small>Связь сохранена. При переносе будет заново проверено содержимое ячейки.</small>}
+  {hints.ids.length>1&&<div className="sirair-choice" aria-label="Возможные соответствия">{hints.ids.map(id=>{const a=items.find(x=>x.id===id);return a?<button type="button" key={id} disabled={disabled||busy||direct&&!ready} aria-pressed={chosen===id} onClick={()=>choose(id)}>{artifactAdminName(a.name,a.id)}</button>:null;})}</div>}
   <div className="c107-row-actions"><CatalogSelect items={items} value={chosen} onChange={choose} disabled={disabled||busy||(batchMode&&direct&&!ready)}/>{selected&&<button type="button" className="c107-info" onClick={()=>onDescribe(chosen)}>Описание</button>}
-  {!batchMode&&<button type="button" className="sirair-primary" disabled={busy||disabled||!selected||(direct&&!ready)} onClick={()=>direct?onBind(row,chosen):onDecision(row,'catalog',chosen)}>{direct?'Перенести в таблицу':'Сохранить связь'}</button>}
+  {<button type="button" className="sirair-primary" disabled={busy||disabled||!selected||(direct&&!ready)||batchMode&&staged?.catalogId===chosen&&staged?.kind===(direct?'rebind':'catalog')} onClick={()=>direct?onBind(row,chosen):onDecision(row,'catalog',chosen)}>{batchMode?(staged?.catalogId===chosen&&staged?.kind===(direct?'rebind':'catalog')?'Уже в пакете':direct?'Добавить к переносу':'Добавить решение'):direct?'Перенести в таблицу':'Сохранить связь'}</button>}
   <button type="button" disabled={busy||disabled||state==='individual'&&!batchMode} onClick={()=>onDecision(row,'legacy')}>{batchMode?(staged?.kind==='legacy'?'Индивидуальный ✓':'Оставить индивидуальным'):'Оставить индивидуальным'}</button></div>
   {direct&&selected&&<small>{batchMode?(staged?.kind==='rebind'?'Будет перенесено':'Можно перенести'):'Перенос'} {row.quantity} шт. в {artifactAdminName(selected.name,selected.id)}. Дополнительные предметы не выдаются.</small>}
-  {!active&&direct&&selected&&<small>При сохранении подключим инвентарь и перенесём только выбранное.</small>}{!can&&selected&&<small>Будет сохранено соответствие; физический перенос этой строки недоступен.</small>}
+  {!active&&direct&&selected&&<small>При сохранении подключим инвентарь и перенесём только выбранное.</small>}{can&&!selected&&<small>Выбери предмет каталога, чтобы перенести исходное количество.</small>}{!can&&selected&&<small>Будет сохранено соответствие; физический перенос этой строки недоступен.</small>}
  </article>;
 }
 function ManagedRow({item,ready,busy,onAction,onDescribe}:{item:NonNullable<C9View['stock']>['items'][number];ready:boolean;busy:boolean;onAction:(m:Mode,id:string,q:number)=>void;onDescribe:(id:string)=>void}){
@@ -260,7 +261,7 @@ export default function AdminInventoryReview({characters,draftScope}:{characters
  list.sort((a,b)=>sortRank(a)-sortRank(b)|| (byName.get(a.owner)?.name||a.owner).localeCompare(byName.get(b.owner)?.name||b.owner,'ru'));
  const blocked=owners.find(o=>o.owner===selected)?.issues,person=byName.get(selected);
  const counts=Object.fromEntries((Object.keys(labels) as Filters[]).map(k=>[k,searchList.filter(o=>o.owner==='lotta-farren'?k==='all':matchesFilter(snapshots[o.owner],k)).length]));
- return <section className="sirair c106-workspace c107-workspace"><header className="sirair-header"><div><h2>Артефакты персонажей</h2><small>Версия C111</small></div><button type="button" disabled={registryBusy||scanBusy||operationBusy} onClick={()=>setReload(n=>n+1)}>Обновить всех</button></header>
+ return <section className="sirair c106-workspace c107-workspace"><header className="sirair-header"><div><h2>Артефакты персонажей</h2><small>Версия C112</small></div><button type="button" disabled={registryBusy||scanBusy||operationBusy} onClick={()=>setReload(n=>n+1)}>Обновить всех</button></header>
  <AdminArtifactImages items={items}/>
  {registryBusy&&<Progress job={{phase:'working',title:'Загрузка персонажей',description:'Читаем список персонажей.'}}/>}{registryError&&<p role="alert">{explain(registryError)}</p>}{catalogError&&<p role="alert">Каталог: {catalogError}</p>}
  {scanCount.total>0&&<div className="c107-scan" role="status"><div className="sirair-line"><strong>{scanBusy?operationBusy?'Проверка списка приостановлена на время операции':'Проверяем старые предметы':'Проверка списка завершена'}</strong><span>{scanCount.done}/{scanCount.total} · ошибок {scanCount.failed}</span></div><progress max={scanCount.total} value={scanCount.done}/>{scanCount.failed>0&&!scanBusy&&<button type="button" disabled={operationBusy} onClick={()=>void scan(owners,true)}>Повторить непроверенные</button>}</div>}

@@ -1,4 +1,6 @@
 import LegacyArtifactRow from './LegacyArtifactRow';
+import {StorageTabsV112} from './PlayerInventoryV112';
+import {storageTabs,type StorageTab} from './inventory-view-v112';
 import React,{useEffect,useRef,useState} from 'react';
 import {ArtifactCard,ArtifactDescription,artifactDisplayName,ArtifactCatalogBrowser,loadArtifactCatalog,type ArtifactSummary} from './ArtifactCatalogV492';
 import {callC8,newC8Op,C8_SAFE_REJECTION,type C8Stock,type C8Row,type C8Op} from './lotta-stock-c8-client';
@@ -18,6 +20,7 @@ export default function LottaEquipmentPilot({onChanged,eventView=false,inventory
   const [stockC8,setStockC8]=useState<C8Stock|null>(null),[catalog,setCatalog]=useState<ArtifactSummary[]>([]),[c8retry,setC8retry]=useState<C8Op|null>(null);
   const c8key='sira-c8-pending-lotta-player';
   const [detail,setDetail]=useState('');
+  const [storageTab,setStorageTab]=useState<StorageTab>('amulets');
   const [loaded,setLoaded]=useState(false);
   const [locked,setLocked]=useState(false);
   const [busy,setBusy]=useState(true);
@@ -97,13 +100,13 @@ export default function LottaEquipmentPilot({onChanged,eventView=false,inventory
       })}</div>
       <button type="button" className="nero-button" disabled={busy} onClick={()=>void request('read',undefined,true)}>{busy?'Обновляем…':'Обновить'}</button>
     </section>
-    {inventory&&<section className="nero-panel"><h3>Хранилище</h3><div className="nero-inventory-grid nero-inventory-grid-4">
-      {([['potions','Зелья','🧪'],['amulets','Амулеты','📿'],['securities','Ценные бумаги','📜'],['miscellaneous','Всякая всячина','🎒']] as const).map(([key,title,icon])=>{
+    {inventory&&<section className="nero-panel"><h3>Хранилище</h3><StorageTabsV112 value={storageTab} onChange={setStorageTab}/><div className="sira112-storage">
+      {storageTabs.filter(([key])=>key===storageTab).map(([key,title,icon])=>{
         const existing=key==='amulets'?legacy(inventory.storage[key]):(inventory.storage[key]||[]).map((v,i)=><div className="nero-item" key={i}>{v}</div>);
         const owned=key==='amulets'?items:[];
         return <article className="nero-inventory-card" key={key}><div className="nero-inventory-title"><span>{icon}</span><span>{title}</span></div>
           {existing}{key==='amulets'&&<div className="sira492-grid">{owned.map(i=>managed(i,true))}{c8items.map(x=>c8card(x))}{stockC7?.items.filter(x=>x.quantity>0||x.confirmedQuantity>0).map(x=><div className="nero-item" key={x.catalogId}><strong>{x.name} — тест</strong><div>Количество: {x.quantity} · Подтверждено: {x.confirmedQuantity}</div><small>Без игровых эффектов</small></div>)}{stockTrial&&stockTrial.quantity>0&&<div className="nero-item"><strong>Сфера торнадо — тестовый стек</strong><div>Количество: {stockTrial.quantity} · Подтверждено в таблице: {stockTrial.confirmedQuantity}</div><small>Без игровых эффектов, не участвует в ивентах.</small></div>}</div>}
-          {existing.length+owned.length===0&&<div className="nero-empty">Пусто</div>}
+          {existing.length+owned.length+(key==='amulets'?c8items.length+(stockC7?.items.filter(x=>x.quantity>0||x.confirmedQuantity>0).length||0)+(stockTrial?.quantity?1:0):0)===0&&<div className="nero-empty">Пусто</div>}
         </article>;
       })}
     </div></section>}

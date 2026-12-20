@@ -28,7 +28,7 @@ export function summarize(s:OwnerSnapshot|undefined){
  return counts;
 }
 export function matchesFilter(s:OwnerSnapshot|undefined,f:Filters){const c=summarize(s);return f==='all'||(f==='unchecked'?!c:!c?false:f==='clean'?c.total===0:c[f]>0);}
-export const canRebind=(r:InventoryRow)=>r.area==='storage.amulets'&&/^AL\d{2,3}$/.test(r.cell)&&r.quantity!==null&&Number.isSafeInteger(r.quantity)&&r.quantity>=1&&r.quantity<=10000&&r.raw.length<=1000&&!/🏆|\[[^\]]+\]/u.test(r.raw)&&r.reasons.every(x=>['ALIAS_REVIEW','CATALOG_REVIEW','STAR_IDENTITY_REVIEW','RENAME_FORMAT_COLLISION'].includes(x));
+export const canRebind=(r:InventoryRow)=>r.area==='storage.amulets'&&/^AL\d{2,3}$/.test(r.cell)&&Number(r.cell.slice(2))>=53&&Number(r.cell.slice(2))<=328&&r.quantity!==null&&Number.isSafeInteger(r.quantity)&&r.quantity>=1&&r.quantity<=10000&&r.raw.length<=1000&&!/🏆|\[[^\]]+\]/u.test(r.raw)&&r.reasons.every(x=>['ALIAS_REVIEW','CATALOG_REVIEW','STAR_IDENTITY_REVIEW','RENAME_FORMAT_COLLISION','DUPLICATE_OR_OVERLAP_REVIEW'].includes(x));
 const fields:(keyof Decision)[]=['owner','revision','cell','area','raw','quantity','catalogId','kind','proposedQuantity','note'];
 export const sameDecision=(a:Decision|undefined,b:Decision|undefined)=>!a||!b?a===b:fields.every(k=>a[k]===b[k]);
 export type Journal={version:number;decisions:Decision[];owner:string};
@@ -65,4 +65,14 @@ export function transferReadback(report:Report,stock:C9View,op:{sourceCell:strin
  if(!dest||!isManaged(dest,stock))return false;
  if(target.cell===op.sourceCell)return true;
  return !report.rows.some(r=>r.cell===op.sourceCell);
+}
+
+const reviewReasons:Record<string,string>={ROW_SAFETY_REVIEW:'Нестандартная или защищённая ячейка',NOTE_REVIEW:'В ячейке есть примечание',MANAGED_NOTE_REVIEW:'Системное примечание другой записи',EQUIPMENT_OWNERSHIP_REVIEW:'Старая экипировка: сначала нужно подтвердить принадлежность',NONSTANDARD_ROW:'Нестандартная строка',NON_ANCHOR:'Запись вне основной ячейки',NON_PLAIN_VALUE:'Формула или значение другого типа',STORAGE_VALIDATION:'В ячейке задана проверка данных',QUANTITY_OR_TEXT_REVIEW:'Количество или текст не распознаны',PROJECTION_MISMATCH:'Данные отчёта расходятся',CELL_REVIEW:'Ячейка вне хранилища',DUPLICATE_MANAGED_ID:'Повтор системной записи',UNKNOWN_CATALOG:'Неизвестный каталог',MANAGED_REVIEW:'Уже связанная системная запись',ORPHAN_REFERENCE:'Не найден предмет для экипировки',REFERENCE_REVIEW:'Связь экипировки требует проверки'};
+export function rebindBlockReason(r:InventoryRow){
+ if(canRebind(r))return '';
+ const other=r.reasons.filter(x=>!['ALIAS_REVIEW','CATALOG_REVIEW','STAR_IDENTITY_REVIEW','RENAME_FORMAT_COLLISION','DUPLICATE_OR_OVERLAP_REVIEW'].includes(x));
+ if(/🏆|\[[^\]]+\]/u.test(r.raw))return 'Особая отметка в названии: нельзя удалять её автоматически.';
+ if(r.area!=='storage.amulets')return 'Старая экипировка: сначала нужно подтвердить принадлежность.';
+ if(r.quantity===null||!Number.isSafeInteger(r.quantity)||r.quantity<1||r.quantity>10000)return 'Не удалось надёжно определить количество.';
+ return other.length?other.map(x=>reviewReasons[x]||x).join('; '):'Ячейка или содержание требуют отдельной проверки.';
 }
